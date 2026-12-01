@@ -82,9 +82,52 @@ func (p *Publisher) Publish(ctx context.Context, ev Event) error {
 // Handler runs inside the inbox transaction: write state and AddOutbox on tx, return error to retry.
 type Handler func(ctx context.Context, tx pgx.Tx, ev Event) error
 
+const (
+	maxAttempts    = 5
+	attemptsHeader = "x-attempts"
+	retryDelayMs   = 2000
+)
+
+// attemptsOf reads the retry counter carried on the message; it survives restarts
+// (unlike an in-memory map) because it travels with the message through the retry queue.
+func attemptsOf(h amqp.Table) int {
+	switch v := h[attemptsHeader].(type) {
+	case int32:
+		return int(v)
+	case int64:
+		return int(v)
+	case int:
+		return v
+	}
+	return 0
+}
+
+// publishConfirmed publishes to the default exchange and waits for the broker confirm, so a
+// caller only acks the original delivery once the copy is safely stored.
+func publishConfirmed(ctx context.Context, ch *amqp.Channel, queue string, body []byte, headers amqp.Table) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	dc, err := ch.PublishWithDeferredConfirmWithContext(ctx, "", queue, false, false, amqp.Publishing{
+		ContentType: "application/json", DeliveryMode: amqp.Persistent, Headers: headers, Body: body,
+	})
+	if err != nil {
+		return fmt.Errorf("publish to %s: %w", queue, err)
+	}
+	ok, err := dc.WaitContext(ctx)
+	if err != nil {
+		return fmt.Errorf("confirm from %s: %w", queue, err)
+	}
+	if !ok {
+		return fmt.Errorf("broker nacked publish to %s", queue)
+	}
+	return nil
+}
+
 // Consume binds a durable queue to the given event types and processes messages one at a time
-// with inbox dedupe. A handler error rolls back the tx and requeues (retry); after maxAttempts
-// (tracked by the x-death-free redelivery counter below) the message goes to the dead-letter queue.
+// with inbox dedupe. A handler error rolls back the tx; the message is republished to
+// <queue>.retry (TTL delay queue that dead-letters back to <queue>) with an x-attempts header,
+// and after maxAttempts it goes to <queue>.dead. Republishes use confirms: the original is acked
+// only once the copy is confirmed, otherwise it is requeued so nothing is lost.
 func Consume(ctx context.Context, conn *amqp.Connection, pool *pgxpool.Pool, queue string, types []string, h Handler) error {
 	ch, err := conn.Channel()
 	if err != nil {
@@ -94,9 +137,19 @@ func Consume(ctx context.Context, conn *amqp.Connection, pool *pgxpool.Pool, que
 		return err
 	}
 	dlq := queue + ".dead"
+	retryQ := queue + ".retry"
 	if _, err := ch.QueueDeclare(dlq, true, false, false, false, nil); err != nil {
 		return err
 	}
+	// Delay without blocking the consumer: expired messages dead-letter back to the main queue.
+	if _, err := ch.QueueDeclare(retryQ, true, false, false, false, amqp.Table{
+		"x-message-ttl":             int32(retryDelayMs),
+		"x-dead-letter-exchange":    "",
+		"x-dead-letter-routing-key": queue,
+	}); err != nil {
+		return err
+	}
+	// Main queue args stay empty so queues declared by earlier versions remain compatible.
 	if _, err := ch.QueueDeclare(queue, true, false, false, false, nil); err != nil {
 		return err
 	}
@@ -108,13 +161,24 @@ func Consume(ctx context.Context, conn *amqp.Connection, pool *pgxpool.Pool, que
 	if err := ch.Qos(20, 0, false); err != nil {
 		return err
 	}
+	if err := ch.Confirm(false); err != nil {
+		return fmt.Errorf("consumer confirm mode: %w", err)
+	}
 	msgs, err := ch.Consume(queue, "", false, false, false, false, nil)
 	if err != nil {
 		return err
 	}
+	ack := func(d amqp.Delivery) {
+		if err := d.Ack(false); err != nil {
+			slog.Error("mq.ack.failed", "queue", queue, "err", err.Error())
+		}
+	}
+	nack := func(d amqp.Delivery) {
+		if err := d.Nack(false, true); err != nil {
+			slog.Error("mq.nack.failed", "queue", queue, "err", err.Error())
+		}
+	}
 	go func() {
-		const maxAttempts = 5
-		attempts := map[string]int{}
 		for {
 			select {
 			case <-ctx.Done():
@@ -128,8 +192,12 @@ func Consume(ctx context.Context, conn *amqp.Connection, pool *pgxpool.Pool, que
 				var ev Event
 				if err := json.Unmarshal(d.Body, &ev); err != nil {
 					slog.Error("mq.bad_message", "queue", queue, "err", err.Error())
-					_ = ch.PublishWithContext(ctx, "", dlq, false, false, amqp.Publishing{Body: d.Body})
-					_ = d.Ack(false)
+					if err := publishConfirmed(ctx, ch, dlq, d.Body, nil); err != nil {
+						slog.Error("mq.dlq.publish_failed", "queue", queue, "err", err.Error())
+						nack(d)
+						continue
+					}
+					ack(d)
 					continue
 				}
 				dup, err := consumeOne(ctx, pool, queue, ev, h)
@@ -141,22 +209,23 @@ func Consume(ctx context.Context, conn *amqp.Connection, pool *pgxpool.Pool, que
 					result = "error"
 				}
 				metrics.EventsProcessed.WithLabelValues(metrics.Service, ev.Type, result).Inc()
-				if err != nil {
-					attempts[ev.ID]++
-					slog.Error("mq.handler.failed", "queue", queue, "eventId", ev.ID, "type", ev.Type,
-						"attempt", attempts[ev.ID], "err", err.Error())
-					if attempts[ev.ID] >= maxAttempts {
-						_ = ch.PublishWithContext(ctx, "", dlq, false, false, amqp.Publishing{Body: d.Body})
-						_ = d.Ack(false)
-						delete(attempts, ev.ID)
-						continue
-					}
-					time.Sleep(time.Duration(attempts[ev.ID]) * 200 * time.Millisecond)
-					_ = d.Nack(false, true)
+				if err == nil {
+					ack(d)
 					continue
 				}
-				delete(attempts, ev.ID)
-				_ = d.Ack(false)
+				attempts := attemptsOf(d.Headers) + 1
+				slog.Error("mq.handler.failed", "queue", queue, "eventId", ev.ID, "type", ev.Type,
+					"attempt", attempts, "err", err.Error())
+				target := retryQ
+				if attempts >= maxAttempts {
+					target = dlq
+				}
+				if err := publishConfirmed(ctx, ch, target, d.Body, amqp.Table{attemptsHeader: int32(attempts)}); err != nil {
+					slog.Error("mq.retry.publish_failed", "queue", queue, "eventId", ev.ID, "target", target, "err", err.Error())
+					nack(d)
+					continue
+				}
+				ack(d)
 			}
 		}
 	}()
