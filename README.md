@@ -117,6 +117,18 @@ sequenceDiagram
 
 Outbox: service ghi sự kiện cùng transaction với dữ liệu, một relay đẩy sang RabbitMQ nên không mất sự kiện. Inbox: bảng `processed_events` chặn xử lý trùng khi sự kiện giao lại.
 
+```mermaid
+flowchart LR
+  A[Consumer nhận sự kiện] --> B{Xử lý thành công?}
+  B -- Có --> C[Ack]
+  B -- Không --> D{Đã lỗi 5 lần?}
+  D -- Không --> E[Hàng đợi retry, chờ 2 giây rồi giao lại]
+  D -- Có --> F[Hàng đợi dead]
+  E --> A
+```
+
+Số lần lỗi nằm trong header `x-attempts` của message nên không mất khi service restart. Chuyển sang retry hoặc dead phải được broker xác nhận, nếu không message được trả lại hàng đợi chính. Đơn `pending` quá `ORDER_PENDING_TIMEOUT` (mặc định 15 phút, quét mỗi `ORDER_EXPIRE_INTERVAL` 30 giây) bị chuyển `failed` với lý do `timeout` và phát `OrderFailed`. Khi nhận `OrderFailed`, inventory trả kho (chỉ trả một lần cho mỗi đơn) và payment hoàn tiền nếu đã trừ, đồng thời chặn việc trừ tiền đến muộn cho đơn đó.
+
 ```sh
 cd deploy/microservices && cp .env.example .env   # điền secret bằng openssl rand -hex 24
 sh render-kong.sh && docker compose --env-file .env up -d --build
@@ -157,6 +169,8 @@ Trang chỉ nhận mã đơn, loại sự kiện, giờ (có mili giây), traceI
 ## Phase 3: chịu lỗi và quan sát
 
 - Order gọi catalog qua retry (tối đa 3 lần, backoff) và circuit breaker (mở sau 5 lỗi liên tiếp, thử lại sau 10 giây). Idempotency key ở đơn hàng và inbox ở consumer chặn xử lý trùng.
+- Service Go chờ Postgres khi khởi động: thử kết nối lại tối đa 30 lần, cách nhau 2 giây, giống cách chờ RabbitMQ.
+- Kong đặt `retries: 1` và `connect_timeout: 2000` cho catalog: catalog chết thì `/products/*` trả 504 sau khoảng 4 giây thay vì treo lâu (đo bằng `scripts/chaos-catalog.sh`).
 - Mọi service Go có `GET /metrics` (Prometheus). Trace OpenTelemetry đi xuyên cả RabbitMQ: một đơn hàng là một trace qua order, inventory, payment, notification.
 - Bật Prometheus, Grafana, Jaeger: `docker compose --env-file .env --profile obs up -d` và đặt `OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318` trong `.env`. Grafana và Jaeger chỉ nghe `127.0.0.1`.
 - Thử chịu lỗi: `scripts/chaos-inventory.sh` và `scripts/chaos-catalog.sh` (thêm `--save` để lưu kết quả vào `docs/chaos/`).

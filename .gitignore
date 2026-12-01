@@ -5,3 +5,10 @@ loadtest/results/*.json
 
 # Rendered from deploy/microservices/kong.yml.tmpl (contains JWT secret)
 deploy/microservices/kong.yml
+
+# repowise: index and editor wiring are generated per machine
+.repowise/
+.claude/CLAUDE.md
+.vscode/mcp.json
+.vscode/extensions.json
+.github/copilot-instructions.md
