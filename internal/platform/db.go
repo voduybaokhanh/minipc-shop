@@ -6,10 +6,31 @@ import (
 	"io/fs"
 	"net/url"
 	"sort"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// retryDelay is a var so tests can shrink it.
+var retryDelay = 2 * time.Second
+
+// retry runs op up to 30 times because Postgres may still be starting when the service
+// boots. Context cancel stops it immediately; otherwise the last error is returned.
+func retry(ctx context.Context, op func() error) error {
+	var lastErr error
+	for i := 0; i < 30; i++ {
+		if lastErr = op(); lastErr == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(retryDelay):
+		}
+	}
+	return fmt.Errorf("after 30 attempts: %w", lastErr)
+}
 
 func dsn(c Config, user, password, searchPath string) string {
 	u := url.URL{
@@ -34,7 +55,8 @@ func NewPool(ctx context.Context, c Config, module string) (*pgxpool.Pool, error
 	if err != nil {
 		return nil, fmt.Errorf("pool %s: %w", module, err)
 	}
-	if err := pool.Ping(ctx); err != nil {
+	if err := retry(ctx, func() error { return pool.Ping(ctx) }); err != nil {
+		pool.Close()
 		return nil, fmt.Errorf("ping %s: %w", module, err)
 	}
 	return pool, nil
@@ -43,12 +65,21 @@ func NewPool(ctx context.Context, c Config, module string) (*pgxpool.Pool, error
 // Migrate applies every *.sql in migrations (lexical order) as the owner role inside the
 // module schema, tracking applied files in <module>.schema_migrations.
 func Migrate(ctx context.Context, c Config, module string, migrations fs.FS) error {
-	conn, err := pgx.Connect(ctx, dsn(c, c.PGOwnerUser, c.PGOwnerPassword, module))
+	conn, err := connectRetry(ctx, dsn(c, c.PGOwnerUser, c.PGOwnerPassword, module))
 	if err != nil {
 		return fmt.Errorf("migrate connect %s: %w", module, err)
 	}
 	defer conn.Close(ctx)
 	return applyMigrations(ctx, conn, module, migrations)
+}
+
+func connectRetry(ctx context.Context, connURL string) (*pgx.Conn, error) {
+	var conn *pgx.Conn
+	err := retry(ctx, func() (err error) {
+		conn, err = pgx.Connect(ctx, connURL)
+		return err
+	})
+	return conn, err
 }
 
 func applyMigrations(ctx context.Context, conn *pgx.Conn, module string, migrations fs.FS) error {
@@ -97,7 +128,8 @@ func NewPoolFromURL(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("pool: %w", err)
 	}
-	if err := pool.Ping(ctx); err != nil {
+	if err := retry(ctx, func() error { return pool.Ping(ctx) }); err != nil {
+		pool.Close()
 		return nil, fmt.Errorf("ping: %w", err)
 	}
 	return pool, nil
@@ -106,7 +138,7 @@ func NewPoolFromURL(ctx context.Context, url string) (*pgxpool.Pool, error) {
 // MigrateURL applies embedded migrations to a service's own database (same tracking
 // table as Migrate, in that database's default schema).
 func MigrateURL(ctx context.Context, url string, migrations fs.FS) error {
-	conn, err := pgx.Connect(ctx, url)
+	conn, err := connectRetry(ctx, url)
 	if err != nil {
 		return fmt.Errorf("migrate connect: %w", err)
 	}
