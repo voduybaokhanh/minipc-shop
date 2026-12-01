@@ -16,11 +16,11 @@ Chỉ Kong nhận traffic từ Traefik. Postgres, RabbitMQ, Redis, từng servic
 
 ## Cấu trúc
 
-| Đường dẫn                         | Nội dung                                                                                            |
-| --------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Đường dẫn                         | Nội dung                                                                                                                |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `deploy/k8s/base/`                | namespace `minipc`, Postgres/RabbitMQ (StatefulSet + PVC local-path), Redis, 6 service Go (kèm `web` UI demo), ai, Kong |
-| `deploy/k8s/overlays/k3s/`        | registry/owner/tag (`images:`), Ingress Traefik, host công khai                                     |
-| `deploy/k8s/secrets.example.yaml` | mẫu key secret, **không** áp dụng trực tiếp                                                         |
+| `deploy/k8s/overlays/k3s/`        | registry/owner/tag (`images:`), Ingress Traefik, host công khai                                                         |
+| `deploy/k8s/secrets.example.yaml` | mẫu key secret, **không** áp dụng trực tiếp                                                                             |
 
 ## Checklist
 

@@ -1,14 +1,14 @@
 // App state with topic-based change notifications. Cart, orders, theme and guest id persist in localStorage.
-import { local } from './storage.js';
-import { randomChars } from './format.js';
+import { local } from "./storage.js";
+import { randomChars } from "./format.js";
 
 const MAX_QTY = 99;
 const MAX_ORDERS = 20;
 
 function loadCart() {
-  const raw = local.get('cart', {});
+  const raw = local.get("cart", {});
   const cart = {};
-  if (raw && typeof raw === 'object') {
+  if (raw && typeof raw === "object") {
     for (const [id, qty] of Object.entries(raw)) {
       if (Number.isInteger(qty) && qty > 0) cart[id] = Math.min(qty, MAX_QTY);
     }
@@ -19,9 +19,9 @@ function loadCart() {
 const state = {
   products: [],
   cart: loadCart(),
-  orders: Array.isArray(local.get('orders', [])) ? local.get('orders', []) : [],
-  config: { jaegerUrl: '' },
-  theme: local.get('theme', null),
+  orders: Array.isArray(local.get("orders", [])) ? local.get("orders", []) : [],
+  config: { jaegerUrl: "" },
+  theme: local.get("theme", null),
 };
 
 const subs = new Map();
@@ -39,22 +39,35 @@ function emit(topic) {
 // Products
 export function setProducts(list) {
   state.products = list;
-  emit('products');
+  emit("products");
 }
 export const getProducts = () => state.products;
 export const getProduct = (id) => state.products.find((p) => p.id === id);
 
 // Cart
-export const getCart = () => Object.entries(state.cart).map(([productId, quantity]) => ({ productId, quantity }));
-export const cartCount = () => Object.values(state.cart).reduce((a, b) => a + b, 0);
-export const cartTotalCents = () => getCart().reduce((sum, { productId, quantity }) => sum + (getProduct(productId)?.priceCents ?? 0) * quantity, 0);
+export const getCart = () =>
+  Object.entries(state.cart).map(([productId, quantity]) => ({
+    productId,
+    quantity,
+  }));
+export const cartCount = () =>
+  Object.values(state.cart).reduce((a, b) => a + b, 0);
+export const cartTotalCents = () =>
+  getCart().reduce(
+    (sum, { productId, quantity }) =>
+      sum + (getProduct(productId)?.priceCents ?? 0) * quantity,
+    0,
+  );
 
 function saveCart() {
-  local.set('cart', state.cart);
-  emit('cart');
+  local.set("cart", state.cart);
+  emit("cart");
 }
 export function addToCart(productId, quantity = 1) {
-  state.cart[productId] = Math.min(MAX_QTY, (state.cart[productId] ?? 0) + quantity);
+  state.cart[productId] = Math.min(
+    MAX_QTY,
+    (state.cart[productId] ?? 0) + quantity,
+  );
   saveCart();
 }
 export function setQty(productId, quantity) {
@@ -70,11 +83,14 @@ export function clearCart() {
 // Orders (recent list)
 export const getOrders = () => state.orders;
 function saveOrders() {
-  local.set('orders', state.orders);
-  emit('orders');
+  local.set("orders", state.orders);
+  emit("orders");
 }
 export function rememberOrder(order) {
-  state.orders = [order, ...state.orders.filter((o) => o.id !== order.id)].slice(0, MAX_ORDERS);
+  state.orders = [
+    order,
+    ...state.orders.filter((o) => o.id !== order.id),
+  ].slice(0, MAX_ORDERS);
   saveOrders();
 }
 export function updateOrder(id, patch) {
@@ -91,26 +107,29 @@ export function clearOrders() {
 // Config
 export const getConfig = () => state.config;
 export function setConfig(cfg) {
-  state.config = { jaegerUrl: '', ...cfg };
-  emit('config');
+  state.config = { jaegerUrl: "", ...cfg };
+  emit("config");
 }
 
 // Theme: null follows the OS.
 export function effectiveTheme() {
-  return state.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  return (
+    state.theme ??
+    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+  );
 }
 export function toggleTheme() {
-  state.theme = effectiveTheme() === 'dark' ? 'light' : 'dark';
-  local.set('theme', state.theme);
+  state.theme = effectiveTheme() === "dark" ? "light" : "dark";
+  local.set("theme", state.theme);
   document.documentElement.dataset.theme = state.theme;
-  emit('theme');
+  emit("theme");
 }
 
 export function guestName() {
-  let id = local.get('guest', null);
-  if (typeof id !== 'string') {
+  let id = local.get("guest", null);
+  if (typeof id !== "string") {
     id = `guest-${randomChars(4)}`;
-    local.set('guest', id);
+    local.set("guest", id);
   }
   return id;
 }

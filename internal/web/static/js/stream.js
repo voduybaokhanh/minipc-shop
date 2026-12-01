@@ -1,11 +1,11 @@
 // Single shared EventSource for /events/stream. Dedupes by event id (the server replays history on reconnect).
-import { EVENT_TYPES } from './eventmeta.js';
+import { EVENT_TYPES } from "./eventmeta.js";
 
 const MAX_HISTORY = 500;
 const RECONNECT_MS = 3000;
 
 let source = null;
-let state = 'connecting';
+let state = "connecting";
 let retryTimer = null;
 const history = [];
 const seen = new Set();
@@ -39,12 +39,13 @@ function ingest(raw) {
 
 function connect() {
   clearTimeout(retryTimer);
-  source = new EventSource('/events/stream');
-  source.onopen = () => setState('connected');
+  source = new EventSource("/events/stream");
+  source.onopen = () => setState("connected");
   source.onmessage = (m) => ingest(m.data);
-  for (const type of EVENT_TYPES) source.addEventListener(type, (m) => ingest(m.data));
+  for (const type of EVENT_TYPES)
+    source.addEventListener(type, (m) => ingest(m.data));
   source.onerror = () => {
-    setState('reconnecting');
+    setState("reconnecting");
     // Browsers retry on their own unless the connection was closed for good.
     if (source.readyState === EventSource.CLOSED) {
       source.close();
@@ -70,4 +71,8 @@ export const stream = {
   },
 };
 
-export const STATE_LABEL = { connecting: 'Connecting', connected: 'Connected', reconnecting: 'Reconnecting' };
+export const STATE_LABEL = {
+  connecting: "Connecting",
+  connected: "Connected",
+  reconnecting: "Reconnecting",
+};
