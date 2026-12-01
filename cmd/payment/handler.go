@@ -18,6 +18,8 @@ func chargeOutcome(orderID string, res payment.Result, err error) (eventType str
 	switch {
 	case err == nil:
 		return mq.TypePaymentSucceeded, mq.PaymentSucceeded{OrderID: orderID, PaymentID: res.PaymentID}, nil
+	case errors.Is(err, payment.ErrCancelled):
+		return "", nil, nil // order already failed: nothing to announce
 	case errors.Is(err, payment.ErrDeclined):
 		return mq.TypePaymentFailed, mq.PaymentFailed{OrderID: orderID, Reason: err.Error()}, nil
 	default:
@@ -31,18 +33,43 @@ func chargeOutcome(orderID string, res payment.Result, err error) (eventType str
 // Idempotency key = orderID, so a redelivery after a crash returns the stored charge.
 func handle(pay *payment.Module) mq.Handler {
 	return func(ctx context.Context, tx pgx.Tx, ev mq.Event) error {
-		if ev.Type != mq.TypeStockReserved {
+		switch ev.Type {
+		case mq.TypeStockReserved:
+			return handleCharge(ctx, tx, pay, ev)
+		case mq.TypeOrderFailed:
+			return handleRefund(ctx, tx, pay, ev)
+		default:
 			return fmt.Errorf("payment: unexpected event type %q", ev.Type)
 		}
-		var e mq.StockReserved
-		if err := json.Unmarshal(ev.Data, &e); err != nil {
-			return fmt.Errorf("decode %s: %w", ev.Type, err)
-		}
-		res, err := pay.ChargeTx(ctx, tx, e.OrderID, e.TotalCents, e.OrderID)
-		typ, data, retry := chargeOutcome(e.OrderID, res, err)
-		if retry != nil {
-			return retry
-		}
-		return mq.AddOutbox(ctx, tx, typ, data)
 	}
+}
+
+func handleCharge(ctx context.Context, tx pgx.Tx, pay *payment.Module, ev mq.Event) error {
+	var e mq.StockReserved
+	if err := json.Unmarshal(ev.Data, &e); err != nil {
+		return fmt.Errorf("decode %s: %w", ev.Type, err)
+	}
+	res, err := pay.ChargeTx(ctx, tx, e.OrderID, e.TotalCents, e.OrderID)
+	typ, data, retry := chargeOutcome(e.OrderID, res, err)
+	if retry != nil {
+		return retry
+	}
+	if typ == "" {
+		return nil
+	}
+	return mq.AddOutbox(ctx, tx, typ, data)
+}
+
+// handleRefund refunds the order's charge if one exists, and always leaves a tombstone so a charge
+// still in flight is refused. PaymentRefunded is emitted only when money was actually returned.
+func handleRefund(ctx context.Context, tx pgx.Tx, pay *payment.Module, ev mq.Event) error {
+	var e mq.OrderFailed
+	if err := json.Unmarshal(ev.Data, &e); err != nil {
+		return fmt.Errorf("decode %s: %w", ev.Type, err)
+	}
+	paymentID, refunded, err := pay.RefundTx(ctx, tx, e.OrderID)
+	if err != nil || !refunded {
+		return err
+	}
+	return mq.AddOutbox(ctx, tx, mq.TypePaymentRefunded, mq.PaymentRefunded{OrderID: e.OrderID, PaymentID: paymentID, Reason: e.Reason})
 }

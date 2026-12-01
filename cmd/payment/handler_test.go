@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -34,6 +35,31 @@ func TestMigrationMatchesMQ(t *testing.T) {
 	for _, want := range []string{mq.OutboxSQL, mq.InboxSQL} {
 		if !strings.Contains(string(b), strings.TrimSpace(want)) {
 			t.Errorf("002_events.sql missing mq SQL:\n%s", want)
+		}
+	}
+}
+
+func TestChargeOutcomeCancelled(t *testing.T) {
+	typ, data, retry := chargeOutcome("o1", payment.Result{}, fmt.Errorf("x: %w", payment.ErrCancelled))
+	if typ != "" || data != nil || retry != nil {
+		t.Errorf("cancelled must be a silent no-op: %v %v %v", typ, data, retry)
+	}
+}
+
+func TestHandleRejectsUnknownType(t *testing.T) {
+	if err := handle(nil)(context.Background(), nil, mq.Event{Type: mq.TypeOrderCreated}); err == nil {
+		t.Error("unexpected type must error")
+	}
+}
+
+func TestRefundMigration(t *testing.T) {
+	b, err := fs.ReadFile(payment.Migrations, "004_refund.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"refunded_at", "payment_cancels"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("004_refund.sql missing %q", want)
 		}
 	}
 }

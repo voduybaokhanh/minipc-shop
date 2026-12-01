@@ -1,4 +1,4 @@
-// Command inventory is the inventory microservice: consumes OrderCreated / PaymentFailed,
+// Command inventory is the inventory microservice: consumes OrderCreated / PaymentFailed / OrderFailed,
 // emits StockReserved / StockRejected through the transactional outbox.
 package main
 
@@ -47,7 +47,7 @@ func run(ctx context.Context) error {
 
 	inv := inventory.New(pool)
 	if err := mq.Consume(ctx, conn, pool, "inventory.q",
-		[]string{mq.TypeOrderCreated, mq.TypePaymentFailed}, handle(inv)); err != nil {
+		[]string{mq.TypeOrderCreated, mq.TypePaymentFailed, mq.TypeOrderFailed}, handle(inv)); err != nil {
 		return err
 	}
 

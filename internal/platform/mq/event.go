@@ -18,6 +18,7 @@ const (
 	TypePaymentFailed    = "PaymentFailed"
 	TypeOrderConfirmed   = "OrderConfirmed"
 	TypeOrderFailed      = "OrderFailed"
+	TypePaymentRefunded  = "PaymentRefunded"
 )
 
 // Event is the wire envelope. ID is the dedupe key for consumers (inbox).
@@ -41,6 +42,7 @@ type Item struct {
 //   payment    : StockReserved -> PaymentSucceeded | PaymentFailed
 //   inventory  : PaymentFailed -> releases stock (compensation)
 //   order      : PaymentSucceeded -> confirmed + OrderConfirmed ; StockRejected|PaymentFailed -> failed + OrderFailed
+//   payment    : OrderFailed -> refunds an existing charge (PaymentRefunded) and refuses a later one
 //   notification: OrderConfirmed | OrderFailed -> stores message
 
 type OrderCreated struct {
@@ -79,4 +81,10 @@ type OrderFailed struct {
 	OrderID    string `json:"orderId"`
 	CustomerID string `json:"customerId"`
 	Reason     string `json:"reason"`
+}
+
+type PaymentRefunded struct {
+	OrderID   string `json:"orderId"`
+	PaymentID string `json:"paymentId"`
+	Reason    string `json:"reason"`
 }

@@ -8,6 +8,9 @@ import (
 
 var ErrDeclined = errors.New("payment: declined")
 
+// ErrCancelled: the order was already failed (OrderFailed seen), so no money is taken.
+var ErrCancelled = errors.New("payment: order cancelled")
+
 type Result struct {
 	PaymentID string `json:"paymentId"`
 	Status    string `json:"status"` // "succeeded"

@@ -33,8 +33,13 @@ func handle(inv *inventory.Module) mq.Handler {
 		switch ev.Type {
 		case mq.TypeOrderCreated:
 			return onOrderCreated(ctx, tx, inv, ev)
-		case mq.TypePaymentFailed:
-			var e mq.PaymentFailed
+		case mq.TypePaymentFailed, mq.TypeOrderFailed:
+			// Both carry orderId. PaymentFailed and the OrderFailed that follows it (or a timeout
+			// OrderFailed) all land here; ReleaseTx deletes the reservation rows with RETURNING, so
+			// only the first call restocks and later ones (or orders never reserved) are no-ops.
+			var e struct {
+				OrderID string `json:"orderId"`
+			}
 			if err := json.Unmarshal(ev.Data, &e); err != nil {
 				return fmt.Errorf("decode %s: %w", ev.Type, err)
 			}

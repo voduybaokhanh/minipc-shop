@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -43,5 +45,21 @@ func TestMigrationMatchesMQ(t *testing.T) {
 		if !strings.Contains(string(b), strings.TrimSpace(want)) {
 			t.Errorf("002_events.sql missing mq SQL:\n%s", want)
 		}
+	}
+}
+
+// Compensation events must be routed to the release path (no DB here: a malformed payload
+// fails at decode, which proves the type is accepted rather than "unexpected").
+func TestHandleRoutesCompensationEvents(t *testing.T) {
+	h := handle(nil)
+	for _, typ := range []string{mq.TypePaymentFailed, mq.TypeOrderFailed} {
+		err := h(context.Background(), nil, mq.Event{Type: typ, Data: json.RawMessage(`{`)})
+		if err == nil || !strings.Contains(err.Error(), "decode "+typ) {
+			t.Errorf("%s: want decode error, got %v", typ, err)
+		}
+	}
+	err := h(context.Background(), nil, mq.Event{Type: "Nope"})
+	if err == nil || !strings.Contains(err.Error(), "unexpected event type") {
+		t.Errorf("unknown type: got %v", err)
 	}
 }

@@ -1,5 +1,5 @@
-// Command payment is the payment microservice: consumes StockReserved, emits
-// PaymentSucceeded / PaymentFailed through the transactional outbox. No HTTP routes besides /healthz.
+// Command payment is the payment microservice: consumes StockReserved (charge) and OrderFailed (refund), emits
+// PaymentSucceeded / PaymentFailed / PaymentRefunded through the transactional outbox. No HTTP routes besides /healthz.
 package main
 
 import (
@@ -54,7 +54,7 @@ func run(ctx context.Context) error {
 	}
 
 	pay := payment.New(pool, failRate, latencyMS)
-	if err := mq.Consume(ctx, conn, pool, "payment.q", []string{mq.TypeStockReserved}, handle(pay)); err != nil {
+	if err := mq.Consume(ctx, conn, pool, "payment.q", []string{mq.TypeStockReserved, mq.TypeOrderFailed}, handle(pay)); err != nil {
 		return err
 	}
 
