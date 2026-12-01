@@ -8,16 +8,44 @@ resources:
 # Registry owner and tag live here and only here. CI prints the tag it pushed (sha-<short>).
 # Change with: (cd deploy/k8s/overlays/k3s && kustomize edit set image minipc-shop-catalog=ghcr.io/OWNER/minipc-shop-catalog:sha-abc1234)
 images:
-  - { name: minipc-shop-catalog,      newName: ghcr.io/OWNER/minipc-shop-catalog,      newTag: latest }
-  - { name: minipc-shop-inventory,    newName: ghcr.io/OWNER/minipc-shop-inventory,    newTag: latest }
-  - { name: minipc-shop-order,        newName: ghcr.io/OWNER/minipc-shop-order,        newTag: latest }
-  - { name: minipc-shop-payment,      newName: ghcr.io/OWNER/minipc-shop-payment,      newTag: latest }
-  - { name: minipc-shop-notification, newName: ghcr.io/OWNER/minipc-shop-notification, newTag: latest }
-  - { name: minipc-shop-ai,           newName: ghcr.io/OWNER/minipc-shop-ai,           newTag: latest }
+  - {
+      name: minipc-shop-catalog,
+      newName: ghcr.io/OWNER/minipc-shop-catalog,
+      newTag: latest,
+    }
+  - {
+      name: minipc-shop-inventory,
+      newName: ghcr.io/OWNER/minipc-shop-inventory,
+      newTag: latest,
+    }
+  - {
+      name: minipc-shop-order,
+      newName: ghcr.io/OWNER/minipc-shop-order,
+      newTag: latest,
+    }
+  - {
+      name: minipc-shop-payment,
+      newName: ghcr.io/OWNER/minipc-shop-payment,
+      newTag: latest,
+    }
+  - {
+      name: minipc-shop-notification,
+      newName: ghcr.io/OWNER/minipc-shop-notification,
+      newTag: latest,
+    }
+  - {
+      name: minipc-shop-ai,
+      newName: ghcr.io/OWNER/minipc-shop-ai,
+      newTag: latest,
+    }
 
 # Only needed when the ghcr packages are private. A missing pull secret on public images is harmless.
 patches:
-  - target: { kind: Deployment, name: "catalog|inventory|order|payment|notification|ai" }
+  - target:
+      {
+        kind: Deployment,
+        name: "catalog|inventory|order|payment|notification|ai",
+      }
     patch: |-
       - op: add
         path: /spec/template/spec/imagePullSecrets

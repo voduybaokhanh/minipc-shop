@@ -16,11 +16,11 @@ Chỉ Kong nhận traffic từ Traefik. Postgres, RabbitMQ, Redis, từng servic
 
 ## Cấu trúc
 
-| Đường dẫn | Nội dung |
-| --- | --- |
-| `deploy/k8s/base/` | namespace `minipc`, Postgres/RabbitMQ (StatefulSet + PVC local-path), Redis, 5 service Go, ai, Kong |
-| `deploy/k8s/overlays/k3s/` | registry/owner/tag (`images:`), Ingress Traefik, host công khai |
-| `deploy/k8s/secrets.example.yaml` | mẫu key secret, **không** áp dụng trực tiếp |
+| Đường dẫn                         | Nội dung                                                                                            |
+| --------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `deploy/k8s/base/`                | namespace `minipc`, Postgres/RabbitMQ (StatefulSet + PVC local-path), Redis, 5 service Go, ai, Kong |
+| `deploy/k8s/overlays/k3s/`        | registry/owner/tag (`images:`), Ingress Traefik, host công khai                                     |
+| `deploy/k8s/secrets.example.yaml` | mẫu key secret, **không** áp dụng trực tiếp                                                         |
 
 ## Checklist
 
@@ -61,15 +61,15 @@ Chỉ Kong nhận traffic từ Traefik. Postgres, RabbitMQ, Redis, từng servic
 
 ## Ngân sách RAM (limit = `mem_limit` của compose)
 
-| Thành phần | Request | Limit |
-| --- | --- | --- |
-| Postgres | 192Mi | 384Mi |
-| RabbitMQ | 160Mi | 256Mi |
-| Redis | 48Mi | 96Mi |
-| Kong | 256Mi | 400Mi |
-| ai | 128Mi | 256Mi |
-| catalog, inventory, order, payment, notification (5 x) | 48Mi | 96Mi |
-| **Tổng 6 service + hạ tầng trên** | **1064Mi** | **1872Mi** |
+| Thành phần                                             | Request    | Limit      |
+| ------------------------------------------------------ | ---------- | ---------- |
+| Postgres                                               | 192Mi      | 384Mi      |
+| RabbitMQ                                               | 160Mi      | 256Mi      |
+| Redis                                                  | 48Mi       | 96Mi       |
+| Kong                                                   | 256Mi      | 400Mi      |
+| ai                                                     | 128Mi      | 256Mi      |
+| catalog, inventory, order, payment, notification (5 x) | 48Mi       | 96Mi       |
+| **Tổng 6 service + hạ tầng trên**                      | **1064Mi** | **1872Mi** |
 
 Chưa tính k3s (server + Traefik + CoreDNS + metrics, ước chừng 500-700Mi) và cloudflared (~30-50Mi). Máy nên có 4GB+ RAM. Không đặt CPU limit để tránh throttle; chỉ có CPU request.
 
@@ -87,6 +87,7 @@ Prometheus/Grafana/Jaeger (profile `obs` của compose) **không** nằm trong m
 Đã làm: parse YAML, `kustomize build` (v5.5.0, dựng từ Go) trên overlay k3s ra 24 object hợp lệ về mặt YAML, parse workflow YAML.
 
 **Chưa làm, không có gì ở đây đã chạy trên cluster thật:**
+
 - Không chạy `kubectl apply`, `kubeconform`, hay dry-run server-side; schema k8s chưa được xác thực.
 - uid/gid non-root (postgres 70, rabbitmq 100/101, redis 999, kong 1000, app 10001) và `readOnlyRootFilesystem` cho Postgres/Redis/Go/ai dựa trên hiểu biết về image, chưa thử. RabbitMQ và Kong cố ý không read-only.
 - `10-roles.sh` mount từ ConfigMap mode 0555, chạy bằng uid 70: chưa thử initdb thật.
@@ -94,7 +95,6 @@ Prometheus/Grafana/Jaeger (profile `obs` của compose) **không** nằm trong m
 - Probe `/healthz` của ai giả định theo comment trong compose.
 - Workflow GitHub Actions chưa chạy; cú pháp anchor của `dorny/paths-filter` và `exclude: service: go` chưa kiểm chứng. pytest không cài trên máy này nên test ai chưa chạy lại.
 - Traefik Ingress, Cloudflare Tunnel, ghcr pull chưa thử.
-
 
 ## Đã kiểm chứng trên k3d (2026-12-01)
 

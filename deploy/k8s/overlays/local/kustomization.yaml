@@ -9,9 +9,9 @@ resources:
   - ingress.yaml
 
 images:
-  - { name: minipc-shop-catalog,      newTag: local }
-  - { name: minipc-shop-inventory,    newTag: local }
-  - { name: minipc-shop-order,        newTag: local }
-  - { name: minipc-shop-payment,      newTag: local }
+  - { name: minipc-shop-catalog, newTag: local }
+  - { name: minipc-shop-inventory, newTag: local }
+  - { name: minipc-shop-order, newTag: local }
+  - { name: minipc-shop-payment, newTag: local }
   - { name: minipc-shop-notification, newTag: local }
-  - { name: minipc-shop-ai,           newTag: local }
+  - { name: minipc-shop-ai, newTag: local }

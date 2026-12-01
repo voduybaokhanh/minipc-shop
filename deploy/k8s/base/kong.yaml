@@ -22,7 +22,7 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
-        runAsUser: 1000   # "kong" user in the official image
+        runAsUser: 1000 # "kong" user in the official image
         runAsGroup: 1000
         seccompProfile: { type: RuntimeDefault }
       containers:
@@ -32,7 +32,10 @@ spec:
             - { name: proxy, containerPort: 8000 }
           env:
             - { name: KONG_DATABASE, value: "off" }
-            - { name: KONG_DECLARATIVE_CONFIG, value: /kong/declarative/kong.yml }
+            - {
+                name: KONG_DECLARATIVE_CONFIG,
+                value: /kong/declarative/kong.yml,
+              }
             - { name: KONG_PROXY_LISTEN, value: "0.0.0.0:8000" }
             - { name: KONG_ADMIN_LISTEN, value: "off" }
             - { name: KONG_NGINX_WORKER_PROCESSES, value: "2" }
@@ -46,7 +49,11 @@ spec:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
           volumeMounts:
-            - { name: declarative, mountPath: /kong/declarative, readOnly: true }
+            - {
+                name: declarative,
+                mountPath: /kong/declarative,
+                readOnly: true,
+              }
           readinessProbe:
             exec: { command: [kong, health] }
             periodSeconds: 10

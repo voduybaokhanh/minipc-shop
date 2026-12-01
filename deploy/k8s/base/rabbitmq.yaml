@@ -23,7 +23,7 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
-        runAsUser: 100    # "rabbitmq" uid/gid in the official alpine image
+        runAsUser: 100 # "rabbitmq" uid/gid in the official alpine image
         runAsGroup: 101
         fsGroup: 101
         seccompProfile: { type: RuntimeDefault }
@@ -35,7 +35,11 @@ spec:
           env:
             - { name: RABBITMQ_DEFAULT_USER, value: shop }
             - name: RABBITMQ_DEFAULT_PASS
-              valueFrom: { secretKeyRef: { name: minipc-secrets, key: RABBITMQ_PASSWORD } }
+              valueFrom:
+                {
+                  secretKeyRef:
+                    { name: minipc-secrets, key: RABBITMQ_PASSWORD },
+                }
             # Watermark is relative to host RAM by default; pin it under the container limit.
             - name: RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS
               value: -rabbit vm_memory_high_watermark absolute "180MiB"

@@ -24,7 +24,7 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
-        runAsUser: 70    # "postgres" in the alpine image
+        runAsUser: 70 # "postgres" in the alpine image
         runAsGroup: 70
         fsGroup: 70
         seccompProfile: { type: RuntimeDefault }
@@ -39,9 +39,14 @@ spec:
             # Subdirectory: the volume root may hold lost+found, which initdb rejects.
             - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
             - name: POSTGRES_PASSWORD
-              valueFrom: { secretKeyRef: { name: minipc-secrets, key: PG_OWNER_PASSWORD } }
+              valueFrom:
+                {
+                  secretKeyRef:
+                    { name: minipc-secrets, key: PG_OWNER_PASSWORD },
+                }
             - name: PG_APP_PASSWORD
-              valueFrom: { secretKeyRef: { name: minipc-secrets, key: PG_APP_PASSWORD } }
+              valueFrom:
+                { secretKeyRef: { name: minipc-secrets, key: PG_APP_PASSWORD } }
           resources:
             requests: { cpu: 100m, memory: 192Mi }
             limits: { memory: 384Mi }
@@ -53,16 +58,22 @@ spec:
             - { name: data, mountPath: /var/lib/postgresql/data }
             - { name: run, mountPath: /var/run/postgresql }
             - { name: tmp, mountPath: /tmp }
-            - { name: initdb, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
+            - {
+                name: initdb,
+                mountPath: /docker-entrypoint-initdb.d,
+                readOnly: true,
+              }
           # -h forces TCP: during first-boot init Postgres runs a temporary socket-only server
           # that would report healthy right before the real restart (same reason as compose).
           readinessProbe:
-            exec: { command: [pg_isready, -h, 127.0.0.1, -U, minipc, -d, minipc] }
+            exec:
+              { command: [pg_isready, -h, 127.0.0.1, -U, minipc, -d, minipc] }
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
           livenessProbe:
-            exec: { command: [pg_isready, -h, 127.0.0.1, -U, minipc, -d, minipc] }
+            exec:
+              { command: [pg_isready, -h, 127.0.0.1, -U, minipc, -d, minipc] }
             initialDelaySeconds: 60
             periodSeconds: 30
             timeoutSeconds: 5
@@ -73,7 +84,7 @@ spec:
         - name: initdb
           configMap:
             name: postgres-initdb
-            defaultMode: 0555   # entrypoint executes *.sh only if executable, otherwise sources them
+            defaultMode: 0555 # entrypoint executes *.sh only if executable, otherwise sources them
   volumeClaimTemplates:
     - metadata:
         name: data

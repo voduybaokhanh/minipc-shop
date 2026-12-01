@@ -32,19 +32,46 @@ spec:
             - { name: http, containerPort: 8080 }
           env:
             - name: PG_APP_PASSWORD
-              valueFrom: { secretKeyRef: { name: minipc-secrets, key: PG_APP_PASSWORD } }
+              valueFrom:
+                { secretKeyRef: { name: minipc-secrets, key: PG_APP_PASSWORD } }
             - name: RABBITMQ_PASSWORD
-              valueFrom: { secretKeyRef: { name: minipc-secrets, key: RABBITMQ_PASSWORD } }
+              valueFrom:
+                {
+                  secretKeyRef:
+                    { name: minipc-secrets, key: RABBITMQ_PASSWORD },
+                }
             - { name: HTTP_ADDR, value: ":8080" }
             - { name: OTEL_SERVICE_NAME, value: "payment" }
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
-              valueFrom: { configMapKeyRef: { name: otel-config, key: OTEL_EXPORTER_OTLP_ENDPOINT, optional: true } }
-            - { name: DATABASE_URL, value: "postgres://payment:$(PG_APP_PASSWORD)@postgres:5432/payment?sslmode=disable" }
-            - { name: AMQP_URL, value: "amqp://shop:$(RABBITMQ_PASSWORD)@rabbitmq:5672/" }
+              valueFrom:
+                {
+                  configMapKeyRef:
+                    {
+                      name: otel-config,
+                      key: OTEL_EXPORTER_OTLP_ENDPOINT,
+                      optional: true,
+                    },
+                }
+            - {
+                name: DATABASE_URL,
+                value: "postgres://payment:$(PG_APP_PASSWORD)@postgres:5432/payment?sslmode=disable",
+              }
+            - {
+                name: AMQP_URL,
+                value: "amqp://shop:$(RABBITMQ_PASSWORD)@rabbitmq:5672/",
+              }
             - name: PAYMENT_FAIL_RATE
-              valueFrom: { configMapKeyRef: { name: minipc-config, key: PAYMENT_FAIL_RATE } }
+              valueFrom:
+                {
+                  configMapKeyRef:
+                    { name: minipc-config, key: PAYMENT_FAIL_RATE },
+                }
             - name: PAYMENT_LATENCY_MS
-              valueFrom: { configMapKeyRef: { name: minipc-config, key: PAYMENT_LATENCY_MS } }
+              valueFrom:
+                {
+                  configMapKeyRef:
+                    { name: minipc-config, key: PAYMENT_LATENCY_MS },
+                }
           resources:
             requests: { cpu: 25m, memory: 48Mi }
             limits: { memory: 96Mi }

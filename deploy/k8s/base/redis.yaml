@@ -28,7 +28,16 @@ spec:
       containers:
         - name: redis
           image: redis:7.4-alpine
-          args: [redis-server, --maxmemory, 64mb, --maxmemory-policy, allkeys-lru, --save, ""]
+          args:
+            [
+              redis-server,
+              --maxmemory,
+              64mb,
+              --maxmemory-policy,
+              allkeys-lru,
+              --save,
+              "",
+            ]
           ports:
             - { name: redis, containerPort: 6379 }
           resources:

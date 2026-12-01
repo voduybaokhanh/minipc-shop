@@ -20,7 +20,17 @@ x-go-service: &go-service
   logging: *logging
   healthcheck:
     <<: *hc
-    test: ["CMD", "wget", "-q", "-O", "/dev/null", "-T", "3", "http://127.0.0.1:8080/healthz"]
+    test:
+      [
+        "CMD",
+        "wget",
+        "-q",
+        "-O",
+        "/dev/null",
+        "-T",
+        "3",
+        "http://127.0.0.1:8080/healthz",
+      ]
 
 x-amqp: &amqp amqp://shop:${RABBITMQ_PASSWORD:?set in .env}@rabbitmq:5672/
 
@@ -65,7 +75,16 @@ services:
     image: redis:7.4-alpine
     restart: unless-stopped
     mem_limit: 96m
-    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    command:
+      [
+        "redis-server",
+        "--maxmemory",
+        "64mb",
+        "--maxmemory-policy",
+        "allkeys-lru",
+        "--save",
+        "",
+      ]
     healthcheck:
       <<: *hc
       test: ["CMD", "redis-cli", "ping"]
@@ -175,7 +194,13 @@ services:
     healthcheck:
       <<: *hc
       # Assumes a Python base image and GET /healthz on :8000 (AI service contract only fixes the port).
-      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=3)",
+        ]
     logging: *logging
 
   kong:
@@ -220,7 +245,17 @@ services:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     healthcheck:
       <<: *hc
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "-T", "3", "http://127.0.0.1:9090/-/healthy"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "-T",
+          "3",
+          "http://127.0.0.1:9090/-/healthy",
+        ]
     logging: *logging
 
   grafana:
@@ -244,7 +279,17 @@ services:
       prometheus: { condition: service_healthy }
     healthcheck:
       <<: *hc
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "-T", "3", "http://127.0.0.1:3000/api/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "-T",
+          "3",
+          "http://127.0.0.1:3000/api/health",
+        ]
     logging: *logging
 
   jaeger:

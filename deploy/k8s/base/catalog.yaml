@@ -32,12 +32,24 @@ spec:
             - { name: http, containerPort: 8080 }
           env:
             - name: PG_APP_PASSWORD
-              valueFrom: { secretKeyRef: { name: minipc-secrets, key: PG_APP_PASSWORD } }
+              valueFrom:
+                { secretKeyRef: { name: minipc-secrets, key: PG_APP_PASSWORD } }
             - { name: HTTP_ADDR, value: ":8080" }
             - { name: OTEL_SERVICE_NAME, value: "catalog" }
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
-              valueFrom: { configMapKeyRef: { name: otel-config, key: OTEL_EXPORTER_OTLP_ENDPOINT, optional: true } }
-            - { name: DATABASE_URL, value: "postgres://catalog:$(PG_APP_PASSWORD)@postgres:5432/catalog?sslmode=disable" }
+              valueFrom:
+                {
+                  configMapKeyRef:
+                    {
+                      name: otel-config,
+                      key: OTEL_EXPORTER_OTLP_ENDPOINT,
+                      optional: true,
+                    },
+                }
+            - {
+                name: DATABASE_URL,
+                value: "postgres://catalog:$(PG_APP_PASSWORD)@postgres:5432/catalog?sslmode=disable",
+              }
             - { name: REDIS_ADDR, value: "redis:6379" }
           resources:
             requests: { cpu: 25m, memory: 48Mi }

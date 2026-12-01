@@ -32,7 +32,15 @@ spec:
             - { name: http, containerPort: 8000 }
           env:
             - name: ANTHROPIC_API_KEY
-              valueFrom: { secretKeyRef: { name: minipc-secrets, key: ANTHROPIC_API_KEY, optional: true } }
+              valueFrom:
+                {
+                  secretKeyRef:
+                    {
+                      name: minipc-secrets,
+                      key: ANTHROPIC_API_KEY,
+                      optional: true,
+                    },
+                }
             - { name: CATALOG_URL, value: "http://catalog:8080" }
           resources:
             requests: { cpu: 50m, memory: 128Mi }

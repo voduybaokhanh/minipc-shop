@@ -13,13 +13,13 @@ JWT và rate limit **vẫn ở Kong**. Cloudflare chỉ làm TLS và DNS; đừn
 
 ## Không được expose
 
-| Thành phần | Lý do |
-| --- | --- |
-| RabbitMQ (5672, management 15672) | broker nội bộ, mật khẩu mặc định yếu nếu lộ |
-| Postgres (5432) | chứa toàn bộ dữ liệu |
-| Grafana, Prometheus, Jaeger | dashboard không auth tốt; nếu cần, dùng Cloudflare Access hoặc port-forward |
-| Service Go / ai trực tiếp | bỏ qua JWT và rate limit |
-| Kong admin API | đã tắt (`KONG_ADMIN_LISTEN=off`), đừng bật |
+| Thành phần                        | Lý do                                                                       |
+| --------------------------------- | --------------------------------------------------------------------------- |
+| RabbitMQ (5672, management 15672) | broker nội bộ, mật khẩu mặc định yếu nếu lộ                                 |
+| Postgres (5432)                   | chứa toàn bộ dữ liệu                                                        |
+| Grafana, Prometheus, Jaeger       | dashboard không auth tốt; nếu cần, dùng Cloudflare Access hoặc port-forward |
+| Service Go / ai trực tiếp         | bỏ qua JWT và rate limit                                                    |
+| Kong admin API                    | đã tắt (`KONG_ADMIN_LISTEN=off`), đừng bật                                  |
 
 Rule `ingress` của tunnel chỉ có **một** hostname trỏ tới Kong/Traefik, kết thúc bằng `http_status:404`.
 
@@ -38,7 +38,7 @@ tunnel: <TUNNEL_ID>
 credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
 ingress:
   - hostname: shop.example.com
-    service: http://127.0.0.1:80      # Traefik (k3s servicelb) trên Mini PC
+    service: http://127.0.0.1:80 # Traefik (k3s servicelb) trên Mini PC
   - service: http_status:404
 ```
 

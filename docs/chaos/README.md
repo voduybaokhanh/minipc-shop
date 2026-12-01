@@ -20,6 +20,7 @@ scripts/chaos-catalog.sh --save     # also writes docs/chaos/chaos-catalog-<date
 Proves: order intake is decoupled from inventory by the broker and outbox.
 
 Expected behavior:
+
 - Baseline: 20 orders reach `confirmed`.
 - While inventory is stopped, `POST /orders` keeps answering 202 at normal latency, `/products` keeps answering 200, and the accepted orders stay `pending`. Messages for inventory accumulate in its RabbitMQ queue.
 - After `docker compose start inventory`, the queue drains and every accepted order reaches `confirmed` (or `failed` if stock ran out). The script exits non-zero if any accepted order stays non-final after 60 s.
@@ -31,6 +32,7 @@ A non-zero "non-202" count during the outage, or a growing latency, is a finding
 Proves: the circuit breaker in order and the Redis cache in catalog contain a synchronous dependency failure.
 
 Expected behavior:
+
 - After a few failed calls the breaker opens and `POST /orders` returns 502 immediately instead of waiting for timeouts (compare the per-request seconds of the first and last attempts).
 - `GET /products/{id}` for ids cached before the outage still returns 200; an uncached id fails.
 - After `docker compose start catalog`, `POST /orders` returns 202 again once the breaker cooldown ends.
