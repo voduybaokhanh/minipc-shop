@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart LR
-  A[Push lên main] --> B[CI: gofmt, vet, test, pytest, kustomize build]
+  A[Push lên master] --> B[CI: gofmt, vet, test, pytest, kustomize build]
   A --> C[Release: build image theo service đổi]
   C --> D[(ghcr.io: sha-xxxxxxx + latest)]
   D --> E[kubectl apply trên Mini PC]
