@@ -6,7 +6,14 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
+	"minipc-shop/internal/platform/metrics"
+	"minipc-shop/internal/platform/tracing"
 )
 
 // Every response uses one envelope so clients (and k6 checks) parse a single shape.
@@ -55,9 +62,14 @@ func (s *statusRecorder) WriteHeader(code int) {
 	s.ResponseWriter.WriteHeader(code)
 }
 
-// Middleware assigns a requestId and logs one structured line per request (skipping /healthz).
+// observed reports whether a path is real traffic: probes and scrapes are not logged,
+// counted or traced.
+func observed(path string) bool { return path != "/healthz" && path != "/metrics" }
+
+// Middleware is the one shared HTTP wrapper: tracing span, requestId, Prometheus metrics
+// (labelled with the mux pattern, not the raw path) and one structured log line per request.
 func Middleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get("X-Request-Id")
 		if id == "" {
 			b := make([]byte, 8)
@@ -68,10 +80,27 @@ func Middleware(next http.Handler) http.Handler {
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		start := time.Now()
 		next.ServeHTTP(rec, r)
-		if r.URL.Path == "/healthz" {
+		if !observed(r.URL.Path) {
 			return
 		}
-		slog.Info("http.request", "requestId", id, "method", r.Method, "path", r.URL.Path,
-			"status", rec.status, "durationMs", time.Since(start).Milliseconds())
+		elapsed := time.Since(start)
+		// ServeMux sets r.Pattern on this same request; "GET /orders/{id}" -> "/orders/{id}".
+		route := "unmatched"
+		if _, p, ok := strings.Cut(r.Pattern, " "); ok {
+			route = p
+		} else if r.Pattern != "" {
+			route = r.Pattern
+		}
+		metrics.HTTPRequests.WithLabelValues(metrics.Service, r.Method, route, strconv.Itoa(rec.status)).Inc()
+		metrics.HTTPDuration.WithLabelValues(metrics.Service, r.Method, route).Observe(elapsed.Seconds())
+		attrs := []any{"requestId", id, "method", r.Method, "path", r.URL.Path,
+			"status", rec.status, "durationMs", elapsed.Milliseconds()}
+		if tid := tracing.TraceID(r.Context()); tid != "" {
+			attrs = append(attrs, "traceId", tid)
+		}
+		slog.Info("http.request", attrs...)
 	})
+	return otelhttp.NewHandler(inner, "http",
+		otelhttp.WithFilter(func(r *http.Request) bool { return observed(r.URL.Path) }),
+		otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return r.Method + " " + r.URL.Path }))
 }

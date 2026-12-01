@@ -1,0 +1,83 @@
+# Headless Service: gives the stable DNS name `postgres` the services use in DATABASE_URL.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  clusterIP: None
+  selector: { app.kubernetes.io/name: postgres }
+  ports:
+    - { name: pg, port: 5432, targetPort: pg }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: postgres }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: postgres }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70    # "postgres" in the alpine image
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          image: postgres:17.2-alpine
+          ports:
+            - { name: pg, containerPort: 5432 }
+          env:
+            - { name: POSTGRES_USER, value: minipc }
+            - { name: POSTGRES_DB, value: minipc }
+            # Subdirectory: the volume root may hold lost+found, which initdb rejects.
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: minipc-secrets, key: PG_OWNER_PASSWORD } }
+            - name: PG_APP_PASSWORD
+              valueFrom: { secretKeyRef: { name: minipc-secrets, key: PG_APP_PASSWORD } }
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { memory: 384Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: run, mountPath: /var/run/postgresql }
+            - { name: tmp, mountPath: /tmp }
+            - { name: initdb, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
+          # -h forces TCP: during first-boot init Postgres runs a temporary socket-only server
+          # that would report healthy right before the real restart (same reason as compose).
+          readinessProbe:
+            exec: { command: [pg_isready, -h, 127.0.0.1, -U, minipc, -d, minipc] }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec: { command: [pg_isready, -h, 127.0.0.1, -U, minipc, -d, minipc] }
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - { name: run, emptyDir: {} }
+        - { name: tmp, emptyDir: {} }
+        - name: initdb
+          configMap:
+            name: postgres-initdb
+            defaultMode: 0555   # entrypoint executes *.sh only if executable, otherwise sources them
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources: { requests: { storage: 2Gi } }

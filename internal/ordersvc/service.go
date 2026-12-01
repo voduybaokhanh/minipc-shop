@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"minipc-shop/internal/platform/mq"
+	"minipc-shop/internal/platform/resilience"
 )
 
 const pgUniqueViolation = "23505"
@@ -41,11 +42,11 @@ type Order struct {
 type Service struct {
 	pool       *pgxpool.Pool
 	catalogURL string
-	http       *http.Client
+	catalog    *resilience.Client
 }
 
 func New(pool *pgxpool.Pool, catalogURL string) *Service {
-	return &Service{pool: pool, catalogURL: catalogURL, http: &http.Client{Timeout: 2 * time.Second}}
+	return &Service{pool: pool, catalogURL: catalogURL, catalog: resilience.New(resilience.Config{Name: "catalog", AttemptTimeout: 2 * time.Second})}
 }
 
 // Create returns (order, created). created=false means an existing order for the key was replayed.
@@ -91,13 +92,18 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Order, bool, erro
 	return o, true, err
 }
 
-// price fetches the unit price from catalog. 404 -> invalid input; anything else -> ErrUnavailable.
+// price fetches the unit price from catalog (retry + circuit breaker inside the client).
+// 404 -> invalid input; anything else -> ErrUnavailable.
 func (s *Service) price(ctx context.Context, productID string) (int64, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.catalogURL+"/products/"+url.PathEscape(productID), nil)
 	if err != nil {
 		return 0, fmt.Errorf("order: build catalog request: %w", err)
 	}
-	resp, err := s.http.Do(req)
+	resp, err := s.catalog.Do(ctx, req)
+	if errors.Is(err, resilience.ErrCircuitOpen) {
+		slog.Warn("order.catalog.circuit_open", "productId", productID)
+		return 0, ErrUnavailable
+	}
 	if err != nil {
 		slog.Error("order.catalog.failed", "productId", productID, "err", err.Error())
 		return 0, ErrUnavailable

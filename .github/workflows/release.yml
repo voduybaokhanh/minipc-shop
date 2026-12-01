@@ -1,0 +1,122 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: "Run the deploy job (also needs repo variable DEPLOY_ENABLED=true)"
+        type: boolean
+        default: false
+
+# Third-party actions are pinned to a released major tag. Pinning to a full commit SHA is the
+# stricter option (tags can be moved); switch if the supply-chain threat model needs it.
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      # JSON array of service names to build, e.g. ["catalog","ai"].
+      services: ${{ github.event_name == 'workflow_dispatch' && '["catalog","inventory","order","payment","notification","ai"]' || steps.filter.outputs.changes }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            go: &go
+              - 'internal/**'
+              - 'go.mod'
+              - 'go.sum'
+              - 'deploy/microservices/Dockerfile.service'
+            catalog:
+              - *go
+              - 'cmd/catalog/**'
+            inventory:
+              - *go
+              - 'cmd/inventory/**'
+            order:
+              - *go
+              - 'cmd/order/**'
+            payment:
+              - *go
+              - 'cmd/payment/**'
+            notification:
+              - *go
+              - 'cmd/notification/**'
+            ai:
+              - 'services/ai/**'
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+        # `go` is only the shared YAML anchor of the path filter, not a service.
+        exclude:
+          - service: go
+    steps:
+      - uses: actions/checkout@v4
+      - name: image name
+        id: img
+        # ghcr.io requires a lowercase repository path.
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "name=ghcr.io/${owner}/minipc-shop-${{ matrix.service }}" >> "$GITHUB_OUTPUT"
+          echo "sha=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.service == 'ai' && 'services/ai' || '.' }}
+          file: ${{ matrix.service == 'ai' && 'services/ai/Dockerfile' || 'deploy/microservices/Dockerfile.service' }}
+          # SERVICE is ignored by the ai Dockerfile (it declares no such ARG).
+          build-args: SERVICE=${{ matrix.service }}
+          push: true
+          tags: |
+            ${{ steps.img.outputs.name }}:${{ steps.img.outputs.sha }}
+            ${{ steps.img.outputs.name }}:latest
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  # DISABLED by default: runs only on a manual dispatch with deploy=true AND the repository
+  # variable DEPLOY_ENABLED=true. Add a required-reviewers rule on the `production` environment.
+  # Needs the secret KUBECONFIG_B64 (base64 of a kubeconfig). The runner must be able to reach the
+  # cluster API: a Mini PC behind home NAT is not reachable from GitHub-hosted runners; use a
+  # self-hosted runner on the LAN or a VPN (e.g. Tailscale). No such secret exists until you add it.
+  deploy:
+    needs: [changes, build]
+    if: >-
+      ${{ !cancelled() && needs.build.result != 'failure'
+      && github.event_name == 'workflow_dispatch' && inputs.deploy
+      && vars.DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - name: kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+      - name: roll out new images
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          tag="sha-${GITHUB_SHA::7}"
+          for svc in $(echo '${{ needs.changes.outputs.services }}' | jq -r '.[]'); do
+            kubectl -n minipc set image "deployment/${svc}" "${svc}=ghcr.io/${owner}/minipc-shop-${svc}:${tag}"
+            kubectl -n minipc rollout status "deployment/${svc}" --timeout=180s
+          done

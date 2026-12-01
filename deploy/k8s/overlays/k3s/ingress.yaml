@@ -1,0 +1,17 @@
+# k3s ships Traefik; a plain networking.k8s.io/v1 Ingress is enough (no CRD).
+# Replace shop.example.com with your PUBLIC_HOST (the only place the host is set).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop
+  namespace: minipc
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: shop.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: kong, port: { number: 8000 } }

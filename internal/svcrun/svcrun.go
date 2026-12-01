@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"minipc-shop/internal/platform"
+	"minipc-shop/internal/platform/metrics"
+	"minipc-shop/internal/platform/tracing"
 )
 
 // Exec sets up JSON logging, handles `-healthcheck`, and runs fn with a context cancelled on
@@ -30,7 +32,17 @@ func Exec(name string, fn func(ctx context.Context) error) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", name))
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	if err := fn(ctx); err != nil {
+	metrics.Service = name
+	shutdownTracing, err := tracing.Init(ctx, name)
+	if err == nil {
+		err = fn(ctx)
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if terr := shutdownTracing(flushCtx); terr != nil {
+			slog.Warn("tracing.shutdown_failed", "err", terr.Error())
+		}
+		cancel()
+	}
+	if err != nil {
 		slog.Error("service.fatal", "err", err.Error())
 		stop()
 		os.Exit(1)
@@ -80,9 +92,10 @@ func ParseLatencyMS(s string) (int, error) {
 	return n, nil
 }
 
-// Serve runs mux behind platform.Middleware plus GET /healthz until ctx ends, then drains.
+// Serve runs mux behind platform.Middleware plus GET /healthz and GET /metrics until ctx ends, then drains.
 func Serve(ctx context.Context, addr string, mux *http.ServeMux) error {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.Handle("GET /metrics", metrics.Handler())
 	srv := &http.Server{Addr: addr, Handler: platform.Middleware(mux), ReadHeaderTimeout: 5 * time.Second}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()

@@ -80,6 +80,8 @@ services:
       args: { SERVICE: catalog }
     environment:
       HTTP_ADDR: ":8080"
+      OTEL_SERVICE_NAME: catalog
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       DATABASE_URL: postgres://catalog:${PG_APP_PASSWORD}@postgres:5432/catalog?sslmode=disable
       REDIS_ADDR: redis:6379
     depends_on:
@@ -95,6 +97,8 @@ services:
       args: { SERVICE: inventory }
     environment:
       HTTP_ADDR: ":8080"
+      OTEL_SERVICE_NAME: inventory
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       DATABASE_URL: postgres://inventory:${PG_APP_PASSWORD}@postgres:5432/inventory?sslmode=disable
       AMQP_URL: *amqp
     depends_on:
@@ -110,6 +114,8 @@ services:
       args: { SERVICE: order }
     environment:
       HTTP_ADDR: ":8080"
+      OTEL_SERVICE_NAME: order
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       DATABASE_URL: postgres://order:${PG_APP_PASSWORD}@postgres:5432/order?sslmode=disable
       AMQP_URL: *amqp
       CATALOG_URL: http://catalog:8080
@@ -127,6 +133,8 @@ services:
       args: { SERVICE: payment }
     environment:
       HTTP_ADDR: ":8080"
+      OTEL_SERVICE_NAME: payment
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       DATABASE_URL: postgres://payment:${PG_APP_PASSWORD}@postgres:5432/payment?sslmode=disable
       AMQP_URL: *amqp
       PAYMENT_FAIL_RATE: ${PAYMENT_FAIL_RATE:-0}
@@ -144,6 +152,8 @@ services:
       args: { SERVICE: notification }
     environment:
       HTTP_ADDR: ":8080"
+      OTEL_SERVICE_NAME: notification
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       DATABASE_URL: postgres://notification:${PG_APP_PASSWORD}@postgres:5432/notification?sslmode=disable
       AMQP_URL: *amqp
     depends_on:
@@ -194,6 +204,60 @@ services:
     healthcheck:
       <<: *hc
       test: ["CMD", "kong", "health"]
+    logging: *logging
+
+  # --- Observability: opt-in, `docker compose --profile obs up -d` ---
+  prometheus:
+    profiles: [obs]
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    mem_limit: 160m
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=2h
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "-T", "3", "http://127.0.0.1:9090/-/healthy"]
+    logging: *logging
+
+  grafana:
+    profiles: [obs]
+    image: grafana/grafana-oss:11.3.1
+    restart: unless-stopped
+    mem_limit: 200m
+    environment:
+      # Empty here keeps the default stack valid (compose interpolates every service); set it before using --profile obs.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      prometheus: { condition: service_healthy }
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "-T", "3", "http://127.0.0.1:3000/api/health"]
+    logging: *logging
+
+  jaeger:
+    profiles: [obs]
+    image: jaegertracing/all-in-one:1.62.0
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      SPAN_STORAGE_TYPE: memory
+      MEMORY_MAX_TRACES: "5000"
+    ports:
+      - "127.0.0.1:${JAEGER_UI_PORT:-16686}:16686"
     logging: *logging
 
 volumes:

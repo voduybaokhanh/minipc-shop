@@ -1,0 +1,19 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+# Go services expose /metrics on :8080 (same port as /healthz). RabbitMQ prometheus plugin is not enabled.
+scrape_configs:
+  - job_name: shop
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["catalog:8080"]
+        labels: { compose_service: catalog }
+      - targets: ["inventory:8080"]
+        labels: { compose_service: inventory }
+      - targets: ["order:8080"]
+        labels: { compose_service: order }
+      - targets: ["payment:8080"]
+        labels: { compose_service: payment }
+      - targets: ["notification:8080"]
+        labels: { compose_service: notification }

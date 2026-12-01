@@ -15,7 +15,9 @@ import (
 
 	"minipc-shop/internal/ordersvc"
 	"minipc-shop/internal/platform"
+	"minipc-shop/internal/platform/metrics"
 	"minipc-shop/internal/platform/mq"
+	"minipc-shop/internal/platform/tracing"
 )
 
 func main() {
@@ -62,6 +64,19 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	metrics.Service = "order"
+	shutdownTracing, err := tracing.Init(ctx, "order")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := shutdownTracing(flushCtx); err != nil {
+			slog.Warn("tracing.shutdown_failed", "err", err.Error())
+		}
+	}()
+
 	httpAddr := os.Getenv("HTTP_ADDR")
 	if httpAddr == "" {
 		httpAddr = ":8080"
@@ -99,6 +114,7 @@ func run() error {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.Handle("GET /metrics", metrics.Handler())
 	svc.Register(mux)
 
 	srv := &http.Server{Addr: httpAddr, Handler: platform.Middleware(mux), ReadHeaderTimeout: 5 * time.Second}

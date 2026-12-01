@@ -123,3 +123,28 @@ TOKEN=$(JWT_SECRET=... sh ../../scripts/mint-jwt.sh) # các route khác cần Be
 ```
 
 Chatbot `/ai/chat` cần `ANTHROPIC_API_KEY` trong `.env`, thiếu thì trả 503 `llm_not_configured`. Số đo Phase 1 và Phase 2 nằm ở `docs/benchmarks/README.md`.
+
+## Phase 3: chịu lỗi và quan sát
+
+- Order gọi catalog qua retry (tối đa 3 lần, backoff) và circuit breaker (mở sau 5 lỗi liên tiếp, thử lại sau 10 giây). Idempotency key ở đơn hàng và inbox ở consumer chặn xử lý trùng.
+- Mọi service Go có `GET /metrics` (Prometheus). Trace OpenTelemetry đi xuyên cả RabbitMQ: một đơn hàng là một trace qua order, inventory, payment, notification.
+- Bật Prometheus, Grafana, Jaeger: `docker compose --env-file .env --profile obs up -d` và đặt `OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318` trong `.env`. Grafana và Jaeger chỉ nghe `127.0.0.1`.
+- Thử chịu lỗi: `scripts/chaos-inventory.sh` và `scripts/chaos-catalog.sh` (thêm `--save` để lưu kết quả vào `docs/chaos/`).
+
+## Phase 4: triển khai k3s
+
+```mermaid
+flowchart LR
+  GH[GitHub Actions: build từng service] --> R[(ghcr.io)]
+  R --> K3S
+  subgraph K3S[k3s trên Mini PC]
+    T[Traefik ingress] --> KG[Kong]
+    KG --> S[order, catalog, inventory, payment, notification, ai]
+    S --- PG[(Postgres)]
+    S --- MQ{{RabbitMQ}}
+    S --- RD[(Redis)]
+  end
+  CF[Cloudflare Tunnel] --> T
+```
+
+Manifest nằm ở `deploy/k8s/` (Kustomize), hướng dẫn ở `docs/deploy.md` và `docs/cloudflare-tunnel.md`. Các file này chưa được áp dụng lên cluster thật, xem mục "Chưa kiểm chứng" trong `docs/deploy.md`.

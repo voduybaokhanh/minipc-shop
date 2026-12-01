@@ -26,6 +26,8 @@ type Event struct {
 	Type       string          `json:"type"`
 	OccurredAt time.Time       `json:"occurredAt"`
 	Data       json.RawMessage `json:"data"`
+	// Traceparent is the W3C trace context of the span that produced the event; empty when tracing is off.
+	Traceparent string `json:"traceparent,omitempty"`
 }
 
 type Item struct {

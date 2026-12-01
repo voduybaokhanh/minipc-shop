@@ -22,6 +22,8 @@ import (
 	"minipc-shop/internal/order"
 	"minipc-shop/internal/payment"
 	"minipc-shop/internal/platform"
+	"minipc-shop/internal/platform/metrics"
+	"minipc-shop/internal/platform/tracing"
 )
 
 func main() {
@@ -69,6 +71,12 @@ func probe() int {
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	shutdownTracing, err := tracing.Init(ctx, "monolith")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = shutdownTracing(context.Background()) }()
 
 	cfg, err := platform.LoadConfig()
 	if err != nil {
@@ -131,6 +139,7 @@ func run() error {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.Handle("GET /metrics", metrics.Handler())
 	cat.Register(mux)
 	inv.Register(mux)
 	notif.Register(mux)

@@ -10,6 +10,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	amqp "github.com/rabbitmq/amqp091-go"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
+
+	"minipc-shop/internal/platform/metrics"
 )
 
 // Dial retries because RabbitMQ may still be starting when the service boots.
@@ -127,7 +132,16 @@ func Consume(ctx context.Context, conn *amqp.Connection, pool *pgxpool.Pool, que
 					_ = d.Ack(false)
 					continue
 				}
-				if err := process(ctx, pool, ev, h); err != nil {
+				dup, err := consumeOne(ctx, pool, queue, ev, h)
+				result := "ok"
+				if dup {
+					result = "duplicate"
+				}
+				if err != nil {
+					result = "error"
+				}
+				metrics.EventsProcessed.WithLabelValues(metrics.Service, ev.Type, result).Inc()
+				if err != nil {
 					attempts[ev.ID]++
 					slog.Error("mq.handler.failed", "queue", queue, "eventId", ev.ID, "type", ev.Type,
 						"attempt", attempts[ev.ID], "err", err.Error())
@@ -149,21 +163,37 @@ func Consume(ctx context.Context, conn *amqp.Connection, pool *pgxpool.Pool, que
 	return nil
 }
 
-func process(ctx context.Context, pool *pgxpool.Pool, ev Event, h Handler) error {
+// consumeOne runs process inside a consumer span that is a child of the producer's span
+// (parent taken from ev.Traceparent), so events published by h continue the same trace.
+func consumeOne(ctx context.Context, pool *pgxpool.Pool, queue string, ev Event, h Handler) (bool, error) {
+	if ev.Traceparent != "" {
+		ctx = otel.GetTextMapPropagator().Extract(ctx, propagation.MapCarrier{"traceparent": ev.Traceparent})
+	}
+	ctx, span := otel.Tracer("minipc-shop/mq").Start(ctx, "consume "+ev.Type, trace.WithSpanKind(trace.SpanKindConsumer))
+	defer span.End()
+	dup, err := process(ctx, pool, ev, h)
+	if err != nil {
+		span.RecordError(err)
+	}
+	return dup, err
+}
+
+// process reports duplicate=true when the inbox already holds ev.ID.
+func process(ctx context.Context, pool *pgxpool.Pool, ev Event, h Handler) (bool, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("inbox begin: %w", err)
+		return false, fmt.Errorf("inbox begin: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 	tag, err := tx.Exec(ctx, `INSERT INTO processed_events (event_id) VALUES ($1) ON CONFLICT DO NOTHING`, ev.ID)
 	if err != nil {
-		return fmt.Errorf("inbox insert: %w", err)
+		return false, fmt.Errorf("inbox insert: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return nil // duplicate delivery: already handled, just ack
+		return true, nil // duplicate delivery: already handled, just ack
 	}
 	if err := h(ctx, tx, ev); err != nil {
-		return err
+		return false, err
 	}
-	return tx.Commit(ctx)
+	return false, tx.Commit(ctx)
 }

@@ -11,10 +11,15 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+
+	"minipc-shop/internal/platform/metrics"
 )
 
 // OutboxSQL and InboxSQL are the tables every publishing/consuming service must create in
-// its own migrations (copy verbatim into 00x_events.sql).
+// its own migrations (copy verbatim into 00x_events.sql). Publishing services also apply
+// 003_outbox_trace.sql, which adds the nullable outbox.traceparent column.
 const OutboxSQL = `
 CREATE TABLE IF NOT EXISTS outbox (
   id           text PRIMARY KEY,
@@ -44,8 +49,12 @@ func AddOutbox(ctx context.Context, tx pgx.Tx, eventType string, data any) error
 	if err != nil {
 		return fmt.Errorf("outbox marshal %s: %w", eventType, err)
 	}
+	// Stored in its own column so existing rows and payload shapes stay valid.
+	carrier := propagation.MapCarrier{}
+	otel.GetTextMapPropagator().Inject(ctx, carrier)
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO outbox (id, type, payload) VALUES ($1, $2, $3)`, NewID(), eventType, payload); err != nil {
+		`INSERT INTO outbox (id, type, payload, traceparent) VALUES ($1, $2, $3, NULLIF($4, ''))`,
+		NewID(), eventType, payload, carrier.Get("traceparent")); err != nil {
 		return fmt.Errorf("outbox insert %s: %w", eventType, err)
 	}
 	return nil
@@ -56,10 +65,15 @@ func AddOutbox(ctx context.Context, tx pgx.Tx, eventType string, data any) error
 func RunRelay(ctx context.Context, pool *pgxpool.Pool, pub *Publisher, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
+	gauge := time.NewTicker(5 * time.Second)
+	defer gauge.Stop()
+	metrics.RefreshOutbox(ctx, pool)
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-gauge.C:
+			metrics.RefreshOutbox(ctx, pool)
 		case <-t.C:
 			if err := relayOnce(ctx, pool, pub); err != nil && ctx.Err() == nil {
 				slog.Error("outbox.relay.failed", "err", err.Error())
@@ -75,7 +89,7 @@ func relayOnce(ctx context.Context, pool *pgxpool.Pool, pub *Publisher) error {
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	rows, err := tx.Query(ctx, `SELECT id, type, payload FROM outbox
+	rows, err := tx.Query(ctx, `SELECT id, type, payload, traceparent FROM outbox
 		WHERE published_at IS NULL ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED`)
 	if err != nil {
 		return fmt.Errorf("relay select: %w", err)
@@ -86,11 +100,16 @@ func relayOnce(ctx context.Context, pool *pgxpool.Pool, pub *Publisher) error {
 	for rows.Next() {
 		var id, typ string
 		var payload []byte
-		if err := rows.Scan(&id, &typ, &payload); err != nil {
+		var tp *string
+		if err := rows.Scan(&id, &typ, &payload, &tp); err != nil {
 			rows.Close()
 			return fmt.Errorf("relay scan: %w", err)
 		}
-		batch = append(batch, struct{ ev Event }{Event{ID: id, Type: typ, OccurredAt: time.Now().UTC(), Data: payload}})
+		ev := Event{ID: id, Type: typ, OccurredAt: time.Now().UTC(), Data: payload}
+		if tp != nil {
+			ev.Traceparent = *tp
+		}
+		batch = append(batch, struct{ ev Event }{ev})
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {

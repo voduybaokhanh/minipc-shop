@@ -65,3 +65,24 @@ Why it is slower, from the design:
 - The whole stack, the gateway and the load generator share 4 threads. Splitting services only pays off when they get their own CPUs.
 
 What this does show: a failing or slow payment no longer blocks the order API (orders are accepted in about 52 ms p95), and a failed payment releases the stock (tested). What it does not show: higher throughput.
+
+## Phase 3 (microservices + metrics + tracing + Prometheus/Grafana/Jaeger running)
+
+Same machine, same 30 VUs, same scenario as Phase 2. Differences: every Go service exports Prometheus metrics and OpenTelemetry traces (`OTEL_EXPORTER_OTLP_ENDPOINT` set), the order service calls catalog through retry plus circuit breaker, and the `obs` profile (Prometheus, Grafana, Jaeger) was running on the same 4 threads.
+
+| Label | Date | VUs | req/min | p95 http (ms) | p95 order_accept_ms | p95 order_confirmed_ms | Error rate |
+| ----- | ---- | --- | ------- | ------------- | ------------------- | ---------------------- | ---------- |
+| phase3-obs-r1 | 2026-12-01 | 30 | 25,664 | 41.6 | 75.9 | 4,001.0 | 0.00% |
+| phase3-obs-r2 | 2026-12-01 | 30 | 27,766 | 32.4 | 58.2 | 4,099.0 | 0.00% |
+| phase3-obs-r3 | 2026-12-01 | 30 | 22,736 | 60.3 | 132.4 | 5,094.9 | 0.00% |
+| **phase3 median** | 2026-12-01 | 30 | **25,664** | **41.6** | **75.9** | **4,099.0** | 0.00% |
+
+| Median | Phase 1 monolith | Phase 2 | Phase 3 (obs on) |
+| --- | --- | --- | --- |
+| req/min | 86,850 | 28,272 | 25,664 |
+| p95 order accepted (ms) | 44.9 (full flow) | 52.4 | 75.9 |
+| p95 order confirmed (ms) | 44.9 (full flow) | 4,178 | 4,099 |
+
+Observability costs about 9% of throughput on this machine and about 45% on the accept latency, but the three runs spread widely (run 3 is noisy: 22,736 req/min, accept p95 132 ms), so treat the overhead as a rough range, not a precise figure. The confirm time did not change: it is dominated by CPU contention, not by the added instrumentation.
+
+Resilience results (not throughput) are in `docs/chaos/`: with inventory stopped for 30 s the API accepted 131 of 131 orders and all 131 reached `confirmed` 7 s after restart; with catalog stopped the circuit breaker turned 0.2 s failures into 2 ms fast failures.
