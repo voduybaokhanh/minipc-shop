@@ -61,3 +61,65 @@ curl localhost:8080/products?limit=2
 ## Load test và số liệu
 
 `loadtest/run.sh <label> [BASE_URL] [PEAK_VUS]` chạy k6 qua Docker. Kết quả và cách ghi số trung thực nằm ở `docs/benchmarks/README.md`.
+
+## Phase 2: microservices
+
+```mermaid
+flowchart LR
+  C[Client] --> K[Kong: JWT + rate limit]
+  K --> O[order]
+  K --> CA[catalog]
+  K --> IN[inventory]
+  K --> NO[notification]
+  K --> AI[ai FastAPI + Claude]
+  CA --- R[(Redis cache)]
+  O -- giá sản phẩm --> CA
+  AI -- danh sách sản phẩm --> CA
+  O & IN & PA[payment] & NO --- MQ{{RabbitMQ}}
+  CA --- D1[(DB catalog)]
+  O --- D2[(DB order)]
+  IN --- D3[(DB inventory)]
+  PA --- D4[(DB payment)]
+  NO --- D5[(DB notification)]
+```
+
+Mỗi service có database và role Postgres riêng (cùng một instance để nhẹ máy). Chỉ Kong mở cổng ra ngoài.
+
+### Saga đặt hàng
+
+```mermaid
+sequenceDiagram
+  participant K as Khách
+  participant O as order
+  participant I as inventory
+  participant P as payment
+  participant N as notification
+  K->>O: POST /orders
+  O-->>K: 202 đơn chờ xử lý
+  O->>I: OrderCreated
+  alt Hết hàng
+    I->>O: StockRejected
+    O->>N: OrderFailed
+  else Còn hàng
+    I->>P: StockReserved
+    alt Thanh toán lỗi
+      P->>I: PaymentFailed, trả kho
+      P->>O: PaymentFailed
+      O->>N: OrderFailed
+    else Thanh toán xong
+      P->>O: PaymentSucceeded
+      O->>N: OrderConfirmed
+    end
+  end
+```
+
+Outbox: service ghi sự kiện cùng transaction với dữ liệu, một relay đẩy sang RabbitMQ nên không mất sự kiện. Inbox: bảng `processed_events` chặn xử lý trùng khi sự kiện giao lại.
+
+```sh
+cd deploy/microservices && cp .env.example .env   # điền secret bằng openssl rand -hex 24
+sh render-kong.sh && docker compose --env-file .env up -d --build
+curl localhost:8088/products?limit=2               # không cần token
+TOKEN=$(JWT_SECRET=... sh ../../scripts/mint-jwt.sh) # các route khác cần Bearer token
+```
+
+Chatbot `/ai/chat` cần `ANTHROPIC_API_KEY` trong `.env`, thiếu thì trả 503 `llm_not_configured`. Số đo Phase 1 và Phase 2 nằm ở `docs/benchmarks/README.md`.

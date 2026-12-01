@@ -2,3 +2,6 @@
 *.log
 /bin/
 loadtest/results/*.json
+
+# Rendered from deploy/microservices/kong.yml.tmpl (contains JWT secret)
+deploy/microservices/kong.yml

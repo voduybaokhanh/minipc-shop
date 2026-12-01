@@ -20,8 +20,8 @@ import (
 )
 
 const (
-	maxLines   = 20
-	maxQty     = 100
+	maxLines          = 20
+	maxQty            = 100
 	pgUniqueViolation = "23505"
 )
 

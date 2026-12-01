@@ -9,14 +9,14 @@ import (
 )
 
 type Config struct {
-	HTTPAddr        string
-	PGHost          string
-	PGPort          string
-	PGDatabase      string
-	PGOwnerUser     string // runs migrations; owns every schema
-	PGOwnerPassword string
-	PGAppPassword   string // password shared by the per-module <module>_app roles
-	PaymentFailRate float64
+	HTTPAddr         string
+	PGHost           string
+	PGPort           string
+	PGDatabase       string
+	PGOwnerUser      string // runs migrations; owns every schema
+	PGOwnerPassword  string
+	PGAppPassword    string // password shared by the per-module <module>_app roles
+	PaymentFailRate  float64
 	PaymentLatencyMS int
 }
 

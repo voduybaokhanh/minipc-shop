@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -22,10 +24,24 @@ var _ Service = (*Module)(nil)
 func New(pool *pgxpool.Pool) *Module { return &Module{pool: pool} }
 
 func (m *Module) Notify(ctx context.Context, orderID, kind string) error {
+	return m.notify(ctx, m.pool, orderID, kind)
+}
+
+// NotifyTx is Notify inside the caller's transaction (event consumer inbox tx).
+func (m *Module) NotifyTx(ctx context.Context, tx pgx.Tx, orderID, kind string) error {
+	return m.notify(ctx, tx, orderID, kind)
+}
+
+// execer is satisfied by both *pgxpool.Pool and pgx.Tx.
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+func (m *Module) notify(ctx context.Context, q execer, orderID, kind string) error {
 	if orderID == "" || kind == "" {
 		return fmt.Errorf("notification: orderID and kind are required")
 	}
-	if _, err := m.pool.Exec(ctx, `INSERT INTO messages (order_id, kind) VALUES ($1,$2)`, orderID, kind); err != nil {
+	if _, err := q.Exec(ctx, `INSERT INTO messages (order_id, kind) VALUES ($1,$2)`, orderID, kind); err != nil {
 		return fmt.Errorf("notification insert %s/%s: %w", orderID, kind, err)
 	}
 	return nil

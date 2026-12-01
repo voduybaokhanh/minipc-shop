@@ -43,6 +43,26 @@ func normalize(items []Item) ([]Item, error) {
 }
 
 func (m *Module) Reserve(ctx context.Context, orderID string, items []Item) error {
+	tx, err := m.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("inventory reserve begin: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
+
+	if err := m.ReserveTx(ctx, tx, orderID, items); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("inventory reserve commit %s: %w", orderID, err)
+	}
+	return nil
+}
+
+// ReserveTx is Reserve inside the caller's transaction (used by the event consumer so the
+// reservation, the inbox row and the outbox event commit together). On any error the tx may hold
+// partial writes: callers that want to continue in the same tx (e.g. to write a StockRejected
+// outbox row) must call it inside a savepoint (tx.Begin) and roll that back.
+func (m *Module) ReserveTx(ctx context.Context, tx pgx.Tx, orderID string, items []Item) error {
 	if orderID == "" {
 		return fmt.Errorf("%w: orderID required", ErrInvalidItems)
 	}
@@ -50,12 +70,6 @@ func (m *Module) Reserve(ctx context.Context, orderID string, items []Item) erro
 	if err != nil {
 		return err
 	}
-	tx, err := m.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("inventory reserve begin: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
-
 	for i, it := range sorted {
 		// The PK insert doubles as the idempotency guard: a concurrent duplicate blocks here
 		// until the first commits, then sees 0 rows.
@@ -76,11 +90,8 @@ func (m *Module) Reserve(ctx context.Context, orderID string, items []Item) erro
 			return fmt.Errorf("inventory reserve decrement %s: %w", it.ProductID, err)
 		}
 		if tag.RowsAffected() == 0 {
-			return ErrInsufficientStock // unknown product is also reported as insufficient; deferred rollback undoes all
+			return ErrInsufficientStock // unknown product is also reported as insufficient
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("inventory reserve commit %s: %w", orderID, err)
 	}
 	return nil
 }
@@ -92,6 +103,17 @@ func (m *Module) Release(ctx context.Context, orderID string) error {
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
 
+	if err := m.ReleaseTx(ctx, tx, orderID); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("inventory release commit %s: %w", orderID, err)
+	}
+	return nil
+}
+
+// ReleaseTx is Release inside the caller's transaction.
+func (m *Module) ReleaseTx(ctx context.Context, tx pgx.Tx, orderID string) error {
 	// Removing reservations with RETURNING makes release idempotent: a concurrent second call finds no rows.
 	rows, err := tx.Query(ctx, `DELETE FROM reservations WHERE order_id = $1 RETURNING product_id, quantity`, orderID)
 	if err != nil {
@@ -115,9 +137,6 @@ func (m *Module) Release(ctx context.Context, orderID string) error {
 		if _, err := tx.Exec(ctx, `UPDATE stock SET quantity = quantity + $2 WHERE product_id = $1`, it.ProductID, it.Quantity); err != nil {
 			return fmt.Errorf("inventory release restock %s: %w", it.ProductID, err)
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("inventory release commit %s: %w", orderID, err)
 	}
 	return nil
 }

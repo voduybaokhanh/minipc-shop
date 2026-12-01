@@ -16,9 +16,12 @@ const (
 	maxLimit     = 100
 )
 
-func (m *Module) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /products", m.handleList)
-	mux.HandleFunc("GET /products/{id}", m.handleGet)
+func (m *Module) Register(mux *http.ServeMux) { RegisterHTTP(mux, m) }
+
+// RegisterHTTP serves the catalog routes over any Service, so a caching decorator can sit in front.
+func RegisterHTTP(mux *http.ServeMux, svc Service) {
+	mux.HandleFunc("GET /products", handleList(svc))
+	mux.HandleFunc("GET /products/{id}", handleGet(svc))
 }
 
 // parsePage applies defaults, clamps limit to maxLimit, and rejects non-numeric or negative input.
@@ -38,31 +41,35 @@ func parsePage(q url.Values) (limit, offset int, err error) {
 	return limit, offset, nil
 }
 
-func (m *Module) handleList(w http.ResponseWriter, r *http.Request) {
-	limit, offset, err := parsePage(r.URL.Query())
-	if err != nil {
-		platform.WriteError(w, http.StatusBadRequest, "invalid_query", err.Error())
-		return
+func handleList(svc Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		limit, offset, err := parsePage(r.URL.Query())
+		if err != nil {
+			platform.WriteError(w, http.StatusBadRequest, "invalid_query", err.Error())
+			return
+		}
+		ps, err := svc.List(r.Context(), limit, offset)
+		if err != nil {
+			slog.Error("catalog.list", "err", err.Error())
+			platform.WriteError(w, http.StatusInternalServerError, "internal", "internal error")
+			return
+		}
+		platform.WriteJSON(w, http.StatusOK, ps)
 	}
-	ps, err := m.List(r.Context(), limit, offset)
-	if err != nil {
-		slog.Error("catalog.list", "err", err.Error())
-		platform.WriteError(w, http.StatusInternalServerError, "internal", "internal error")
-		return
-	}
-	platform.WriteJSON(w, http.StatusOK, ps)
 }
 
-func (m *Module) handleGet(w http.ResponseWriter, r *http.Request) {
-	p, err := m.Get(r.Context(), r.PathValue("id"))
-	if errors.Is(err, ErrNotFound) {
-		platform.WriteError(w, http.StatusNotFound, "product_not_found", "product not found")
-		return
+func handleGet(svc Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, err := svc.Get(r.Context(), r.PathValue("id"))
+		if errors.Is(err, ErrNotFound) {
+			platform.WriteError(w, http.StatusNotFound, "product_not_found", "product not found")
+			return
+		}
+		if err != nil {
+			slog.Error("catalog.get", "err", err.Error())
+			platform.WriteError(w, http.StatusInternalServerError, "internal", "internal error")
+			return
+		}
+		platform.WriteJSON(w, http.StatusOK, p)
 	}
-	if err != nil {
-		slog.Error("catalog.get", "err", err.Error())
-		platform.WriteError(w, http.StatusInternalServerError, "internal", "internal error")
-		return
-	}
-	platform.WriteJSON(w, http.StatusOK, p)
 }

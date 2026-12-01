@@ -48,7 +48,10 @@ func Migrate(ctx context.Context, c Config, module string, migrations fs.FS) err
 		return fmt.Errorf("migrate connect %s: %w", module, err)
 	}
 	defer conn.Close(ctx)
+	return applyMigrations(ctx, conn, module, migrations)
+}
 
+func applyMigrations(ctx context.Context, conn *pgx.Conn, module string, migrations fs.FS) error {
 	if _, err := conn.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
 		return fmt.Errorf("migrate %s bootstrap: %w", module, err)
 	}
@@ -86,4 +89,27 @@ func Migrate(ctx context.Context, c Config, module string, migrations fs.FS) err
 		}
 	}
 	return nil
+}
+
+// NewPoolFromURL connects a microservice to its own database (DATABASE_URL).
+func NewPoolFromURL(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return nil, fmt.Errorf("pool: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		return nil, fmt.Errorf("ping: %w", err)
+	}
+	return pool, nil
+}
+
+// MigrateURL applies embedded migrations to a service's own database (same tracking
+// table as Migrate, in that database's default schema).
+func MigrateURL(ctx context.Context, url string, migrations fs.FS) error {
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		return fmt.Errorf("migrate connect: %w", err)
+	}
+	defer conn.Close(ctx)
+	return applyMigrations(ctx, conn, "service", migrations)
 }
