@@ -13,6 +13,7 @@ resources:
   - payment.yaml
   - notification.yaml
   - ai.yaml
+  - web.yaml
   - kong.yaml
 
 labels:

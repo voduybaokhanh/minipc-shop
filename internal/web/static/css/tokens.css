@@ -1,0 +1,97 @@
+/* Design tokens. Light is the default; dark follows the OS unless the user picked a theme. */
+:root {
+  color-scheme: light;
+  --bg: #f3efe6;
+  --bg-grid: rgba(27, 26, 23, 0.06);
+  --surface: #fffdf8;
+  --surface-2: #f8f4ea;
+  --ink: #1b1a17;
+  --muted: #5c584f;
+  --line: #d6cfbd;
+  --line-strong: #b9b09a;
+  --accent: #b83a08;
+  --accent-ink: #ffffff;
+  --accent-soft: #fbe4d6;
+  --focus: #1d4ed8;
+  --ok: #166534;
+  --ok-soft: #dcf2e1;
+  --fail: #b91c1c;
+  --fail-soft: #fde1e1;
+  --warn: #8a4b06;
+  --warn-soft: #fbebc8;
+  --info: #1d4ed8;
+  --info-soft: #e0e8ff;
+  --shadow: 0 1px 0 rgba(27, 26, 23, 0.06), 0 8px 24px -12px rgba(27, 26, 23, 0.25);
+  --backdrop: rgba(27, 26, 23, 0.5);
+
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --radius: 6px;
+  --radius-lg: 12px;
+  --gutter: clamp(1rem, 4vw, 2rem);
+  --max: 80rem;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #12110f;
+    --bg-grid: rgba(242, 238, 228, 0.05);
+    --surface: #1c1a17;
+    --surface-2: #24211d;
+    --ink: #f2eee4;
+    --muted: #aaa398;
+    --line: #3a362e;
+    --line-strong: #565044;
+    --accent: #fb923c;
+    --accent-ink: #1a0e04;
+    --accent-soft: #3a2415;
+    --focus: #8fb0ff;
+    --ok: #4ade80;
+    --ok-soft: #12301d;
+    --fail: #f87171;
+    --fail-soft: #3b1717;
+    --warn: #fbbf24;
+    --warn-soft: #382a0c;
+    --info: #8fb0ff;
+    --info-soft: #172344;
+    --shadow: 0 1px 0 rgba(0, 0, 0, 0.4), 0 12px 28px -14px rgba(0, 0, 0, 0.8);
+    --backdrop: rgba(0, 0, 0, 0.65);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #12110f;
+  --bg-grid: rgba(242, 238, 228, 0.05);
+  --surface: #1c1a17;
+  --surface-2: #24211d;
+  --ink: #f2eee4;
+  --muted: #aaa398;
+  --line: #3a362e;
+  --line-strong: #565044;
+  --accent: #fb923c;
+  --accent-ink: #1a0e04;
+  --accent-soft: #3a2415;
+  --focus: #8fb0ff;
+  --ok: #4ade80;
+  --ok-soft: #12301d;
+  --fail: #f87171;
+  --fail-soft: #3b1717;
+  --warn: #fbbf24;
+  --warn-soft: #382a0c;
+  --info: #8fb0ff;
+  --info-soft: #172344;
+  --shadow: 0 1px 0 rgba(0, 0, 0, 0.4), 0 12px 28px -14px rgba(0, 0, 0, 0.8);
+  --backdrop: rgba(0, 0, 0, 0.65);
+}

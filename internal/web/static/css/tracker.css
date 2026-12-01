@@ -1,0 +1,49 @@
+.tracker { display: grid; gap: var(--space-4); max-width: 46rem; }
+.tracker__banner {
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4); border-radius: var(--radius); border: 1px solid var(--line-strong);
+  font-weight: 600; background: var(--surface);
+}
+.tracker__banner--ok { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+.tracker__banner--fail { border-color: var(--fail); background: var(--fail-soft); color: var(--fail); }
+.tracker__banner--pending { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
+.tracker__extra { display: grid; gap: var(--space-3); }
+.tracker__extra:empty { display: none; }
+
+.steps { display: grid; gap: 0; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.step { position: relative; display: grid; grid-template-columns: 2rem 1fr; gap: var(--space-3); padding-bottom: var(--space-5); }
+.step:last-child { padding-bottom: 0; }
+.step::before { content: ""; position: absolute; left: calc(1rem - 1px); top: 2rem; bottom: 0; width: 2px; background: var(--line-strong); }
+.step:last-child::before { display: none; }
+.step--ok::before { background: var(--ok); }
+.step--fail::before, .step--skip::before { background: repeating-linear-gradient(var(--line-strong) 0 4px, transparent 4px 8px); }
+.step__marker {
+  position: relative; z-index: 1; display: grid; place-items: center; width: 2rem; height: 2rem;
+  border-radius: 50%; border: 2px solid var(--line-strong); background: var(--surface); color: var(--muted);
+}
+.step--ok .step__marker { border-color: var(--ok); background: var(--ok); color: var(--surface); }
+.step--fail .step__marker { border-color: var(--fail); background: var(--fail); color: var(--surface); }
+.step--skip .step__marker { border-style: dashed; }
+.step--active .step__marker { border-color: var(--accent); }
+.step__pulse { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--accent); animation: step-pulse 1.2s ease-in-out infinite; }
+@keyframes step-pulse { 0%, 100% { transform: scale(0.7); opacity: 0.6; } 50% { transform: scale(1.2); opacity: 1; } }
+.step__title { font-weight: 700; }
+.step--wait .step__title, .step--skip .step__title { color: var(--muted); }
+.step--fail .step__title { color: var(--fail); }
+.step__sub { color: var(--muted); font-size: 0.8rem; }
+.step__reason { margin-top: var(--space-1); font-size: 0.9rem; color: var(--fail); }
+
+.trace-link { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.75rem; font-weight: 600; }
+
+.orders { display: grid; gap: var(--space-3); max-width: 46rem; }
+.orders__link {
+  display: grid; grid-template-columns: auto 1fr auto auto; gap: var(--space-3); align-items: center;
+  padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink); text-decoration: none;
+}
+.orders__link:hover { border-color: var(--ink); }
+.orders__meta { color: var(--muted); font-size: 0.85rem; }
+@media (max-width: 36rem) {
+  .orders__link { grid-template-columns: 1fr auto; }
+  .orders__meta { grid-column: 1 / -1; grid-row: 2; }
+}

@@ -17,3 +17,5 @@ scrape_configs:
         labels: { compose_service: payment }
       - targets: ["notification:8080"]
         labels: { compose_service: notification }
+      - targets: ["web:8080"]
+        labels: { compose_service: web }

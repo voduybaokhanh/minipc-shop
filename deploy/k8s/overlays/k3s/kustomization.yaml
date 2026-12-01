@@ -38,13 +38,18 @@ images:
       newName: ghcr.io/OWNER/minipc-shop-ai,
       newTag: latest,
     }
+  - {
+      name: minipc-shop-web,
+      newName: ghcr.io/OWNER/minipc-shop-web,
+      newTag: latest,
+    }
 
 # Only needed when the ghcr packages are private. A missing pull secret on public images is harmless.
 patches:
   - target:
       {
         kind: Deployment,
-        name: "catalog|inventory|order|payment|notification|ai",
+        name: "catalog|inventory|order|payment|notification|ai|web",
       }
     patch: |-
       - op: add

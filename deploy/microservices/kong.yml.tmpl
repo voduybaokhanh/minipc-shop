@@ -1,6 +1,9 @@
 # Template: render with deploy/microservices/render-kong.sh (envsubst of JWT_SECRET, RATE_LIMIT_PER_MIN).
 # Routing: /products /orders /inventory /notifications keep their path (strip_path false) because the
 # services mount those prefixes themselves. /ai is stripped: the AI service serves from its root.
+# web serves the demo UI: `/` is the catch-all. It deliberately has NO `methods` filter: in Kong's router a
+# route with a methods match outranks one without, so `methods: [GET]` on `/` would beat `/orders` for GET.
+# With equal criteria the longest path wins, so /orders /products /inventory /notifications /ai beat `/`.
 _format_version: "3.0"
 
 services:
@@ -52,6 +55,45 @@ services:
       - name: jwt
         config: { claims_to_verify: ["exp"] }
 
+  # Public demo surface. Services are split only to give the SSE stream its own long read_timeout.
+  - name: web
+    url: http://web:8080
+    routes:
+      - name: web-ui
+        paths: ["/"]
+        strip_path: false
+      - name: web-auth
+        paths: ["/auth"]
+        methods: ["POST"]
+        strip_path: false
+
+  - name: web-api
+    url: http://web:8080
+    routes:
+      - name: web-config
+        paths: ["/config"]
+        methods: ["GET"]
+        strip_path: false
+      - name: web-events
+        paths: ["/events"]
+        methods: ["GET"]
+        strip_path: false
+        # SSE: do not hold chunks back.
+        request_buffering: false
+        response_buffering: false
+
+  - name: web-stream
+    url: http://web:8080
+    # 1 h: the SSE stream is idle between events.
+    read_timeout: 3600000
+    routes:
+      - name: web-events-stream
+        paths: ["/events/stream"]
+        methods: ["GET"]
+        strip_path: false
+        request_buffering: false
+        response_buffering: false
+
 consumers:
   - username: demo
     jwt_secrets:
@@ -66,3 +108,17 @@ plugins:
       minute: ${RATE_LIMIT_PER_MIN}
       policy: local
       limit_by: consumer
+  # Public web routes: per-IP, and a route-scoped plugin replaces the global one for that route.
+  # /auth mints demo tokens without credentials, hence the strict limit.
+  - name: rate-limiting
+    route: web-auth
+    config: { minute: 30, policy: local, limit_by: ip }
+  - name: rate-limiting
+    route: web-config
+    config: { minute: 120, policy: local, limit_by: ip }
+  - name: rate-limiting
+    route: web-events
+    config: { minute: 120, policy: local, limit_by: ip }
+  - name: rate-limiting
+    route: web-events-stream
+    config: { minute: 120, policy: local, limit_by: ip }

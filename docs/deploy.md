@@ -18,7 +18,7 @@ Chỉ Kong nhận traffic từ Traefik. Postgres, RabbitMQ, Redis, từng servic
 
 | Đường dẫn                         | Nội dung                                                                                            |
 | --------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `deploy/k8s/base/`                | namespace `minipc`, Postgres/RabbitMQ (StatefulSet + PVC local-path), Redis, 5 service Go, ai, Kong |
+| `deploy/k8s/base/`                | namespace `minipc`, Postgres/RabbitMQ (StatefulSet + PVC local-path), Redis, 6 service Go (kèm `web` UI demo), ai, Kong |
 | `deploy/k8s/overlays/k3s/`        | registry/owner/tag (`images:`), Ingress Traefik, host công khai                                     |
 | `deploy/k8s/secrets.example.yaml` | mẫu key secret, **không** áp dụng trực tiếp                                                         |
 
@@ -34,8 +34,12 @@ Chỉ Kong nhận traffic từ Traefik. Postgres, RabbitMQ, Redis, từng servic
 4. **Namespace + secret** (file env nằm ngoài git, dùng hex: `openssl rand -hex 24`):
    ```bash
    kubectl create namespace minipc
-   # k8s-secrets.env: PG_OWNER_PASSWORD, PG_APP_PASSWORD, RABBITMQ_PASSWORD, ANTHROPIC_API_KEY (tùy chọn)
+   # k8s-secrets.env: PG_OWNER_PASSWORD, PG_APP_PASSWORD, RABBITMQ_PASSWORD, JWT_SECRET, ANTHROPIC_API_KEY (tùy chọn)
+   # JWT_SECRET (32+ ký tự) phải trùng giá trị trong deploy/microservices/.env dùng để render Kong ở bước 5
    kubectl -n minipc create secret generic minipc-secrets --from-env-file=k8s-secrets.env
+   # hoặc thêm key vào secret có sẵn khi nâng cấp: kubectl -n minipc create secret generic minipc-secrets \
+   #   --from-env-file=k8s-secrets.env --dry-run=client -o yaml | kubectl apply -f -
+   # chỉ riêng JWT_SECRET: --from-literal=JWT_SECRET="$(openssl rand -hex 24)" (nhớ dùng cùng giá trị cho Kong)
    ```
 5. **Render Kong** (khai báo declarative không đọc env nên phải render trước khi deploy; file chứa `JWT_SECRET`, đã gitignore):
    ```bash
@@ -69,7 +73,8 @@ Chỉ Kong nhận traffic từ Traefik. Postgres, RabbitMQ, Redis, từng servic
 | Kong                                                   | 256Mi      | 400Mi      |
 | ai                                                     | 128Mi      | 256Mi      |
 | catalog, inventory, order, payment, notification (5 x) | 48Mi       | 96Mi       |
-| **Tổng 6 service + hạ tầng trên**                      | **1064Mi** | **1872Mi** |
+| web                                                    | 32Mi       | 64Mi       |
+| **Tổng 7 service + hạ tầng trên**                      | **1096Mi** | **1936Mi** |
 
 Chưa tính k3s (server + Traefik + CoreDNS + metrics, ước chừng 500-700Mi) và cloudflared (~30-50Mi). Máy nên có 4GB+ RAM. Không đặt CPU limit để tránh throttle; chỉ có CPU request.
 
@@ -79,7 +84,7 @@ Prometheus/Grafana/Jaeger (profile `obs` của compose) **không** nằm trong m
 ## CI/CD
 
 - `.github/workflows/ci.yml`: gofmt, `go vet`, `go test`, pytest cho `services/ai`, `kustomize build`.
-- `.github/workflows/release.yml`: push `main` build từng image riêng khi file liên quan đổi (`cmd/<svc>`, `internal/**`, `go.mod`, `go.sum`, `Dockerfile.service`; ai: `services/ai/**`), đẩy `ghcr.io/<owner>/minipc-shop-<svc>:sha-<7 ký tự>` và `:latest`. Chạy tay (`workflow_dispatch`) build cả 6.
+- `.github/workflows/release.yml`: push `main` build từng image riêng khi file liên quan đổi (`cmd/<svc>`, `internal/**`, `go.mod`, `go.sum`, `Dockerfile.service`; ai: `services/ai/**`), đẩy `ghcr.io/<owner>/minipc-shop-<svc>:sha-<7 ký tự>` và `:latest`. Chạy tay (`workflow_dispatch`) build cả 7 (6 service Go gồm `web`, và ai).
 - Job `deploy` **tắt mặc định**. Bật cần: biến repo `DEPLOY_ENABLED=true`, environment `production` (nên bật required reviewers), secret `KUBECONFIG_B64` do bạn tự tạo (`base64 -w0 ~/.kube/config`). Runner GitHub không với tới Mini PC sau NAT: cần self-hosted runner trong LAN hoặc VPN. Cách khác, ít rủi ro hơn: tự chạy `kubectl set image` / sửa tag overlay trên Mini PC.
 
 ## Chưa kiểm chứng
@@ -102,11 +107,13 @@ Overlay `deploy/k8s/overlays/local` đã được áp lên một cluster k3s m�
 
 ```sh
 k3d cluster create minipc --servers 1 --agents 0 -p "8090:80@loadbalancer"
-for s in catalog inventory order payment notification ai; do docker tag "minipc-ms/$s:dev" "minipc-shop-$s:local"; done
-k3d image import minipc-shop-{catalog,inventory,order,payment,notification,ai}:local -c minipc
+for s in catalog inventory order payment notification web ai; do docker tag "minipc-ms/$s:dev" "minipc-shop-$s:local"; done
+k3d image import minipc-shop-{catalog,inventory,order,payment,notification,web,ai}:local -c minipc
 # tạo secret minipc-secrets và kong-declarative như mục trên, rồi:
 kubectl kustomize --load-restrictor=LoadRestrictionsNone deploy/k8s/overlays/local | kubectl apply -f -
 k3d cluster delete minipc   # dọn khi xong demo
 ```
+
+Service `web` (UI demo, mở `http://localhost:8090/` trên k3d) được thêm sau đợt kiểm chứng này nên chưa chạy trên cluster; route Kong `/`, `/auth`, `/events`, `/config` chưa thử runtime. `JAEGER_UI_URL` tùy chọn: thêm literal vào `configMapGenerator` `minipc-config` (base/kustomization.yaml) nếu cần link Jaeger.
 
 Vẫn chưa kiểm chứng: Mini PC thật, GitHub Actions (tài khoản đang bị khóa thanh toán), ghcr, Cloudflare Tunnel. Điểm yếu đã thấy: mỗi service Go restart 4 lần lúc khởi động vì chưa có bước chờ Postgres/RabbitMQ.

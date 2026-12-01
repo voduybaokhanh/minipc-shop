@@ -1,0 +1,87 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector: { app.kubernetes.io/name: web }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: web }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: web }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: web
+          # Registry/owner/tag are rewritten by the overlay `images:` transformer.
+          image: minipc-shop-web:latest
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                {
+                  secretKeyRef:
+                    { name: minipc-secrets, key: RABBITMQ_PASSWORD },
+                }
+            - { name: HTTP_ADDR, value: ":8080" }
+            - { name: OTEL_SERVICE_NAME, value: "web" }
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              valueFrom:
+                {
+                  configMapKeyRef:
+                    {
+                      name: otel-config,
+                      key: OTEL_EXPORTER_OTLP_ENDPOINT,
+                      optional: true,
+                    },
+                }
+            - name: JWT_SECRET
+              valueFrom:
+                { secretKeyRef: { name: minipc-secrets, key: JWT_SECRET } }
+            - { name: JWT_ISS, value: "demo" }
+            - name: JAEGER_UI_URL
+              valueFrom:
+                {
+                  configMapKeyRef:
+                    { name: minipc-config, key: JAEGER_UI_URL, optional: true },
+                }
+            - {
+                name: AMQP_URL,
+                value: "amqp://shop:$(RABBITMQ_PASSWORD)@rabbitmq:5672/",
+              }
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - { name: tmp, emptyDir: { sizeLimit: 16Mi } }

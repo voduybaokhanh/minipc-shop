@@ -62,6 +62,9 @@ func (s *statusRecorder) WriteHeader(code int) {
 	s.ResponseWriter.WriteHeader(code)
 }
 
+// Unwrap lets http.ResponseController reach the real writer's Flush (SSE needs it).
+func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
+
 // observed reports whether a path is real traffic: probes and scrapes are not logged,
 // counted or traced.
 func observed(path string) bool { return path != "/healthz" && path != "/metrics" }

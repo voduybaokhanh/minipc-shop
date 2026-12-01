@@ -72,6 +72,8 @@ flowchart LR
   K --> IN[inventory]
   K --> NO[notification]
   K --> AI[ai FastAPI + Claude]
+  K --> W[web: giao diện demo]
+  W -. nghe sự kiện .-> MQ
   CA --- R[(Redis cache)]
   O -- giá sản phẩm --> CA
   AI -- danh sách sản phẩm --> CA
@@ -83,7 +85,7 @@ flowchart LR
   NO --- D5[(DB notification)]
 ```
 
-Mỗi service có database và role Postgres riêng (cùng một instance để nhẹ máy). Chỉ Kong mở cổng ra ngoài.
+Mỗi service có database và role Postgres riêng (cùng một instance để nhẹ máy). Chỉ Kong mở cổng ra ngoài. `web` không có database, chỉ đọc sự kiện từ RabbitMQ.
 
 ### Saga đặt hàng
 
@@ -124,6 +126,34 @@ TOKEN=$(JWT_SECRET=... sh ../../scripts/mint-jwt.sh) # các route khác cần Be
 
 Chatbot `/ai/chat` cần `ANTHROPIC_API_KEY` trong `.env`, thiếu thì trả 503 `llm_not_configured`. Số đo Phase 1 và Phase 2 nằm ở `docs/benchmarks/README.md`.
 
+### Giao diện demo kỹ thuật
+
+- `web` phục vụ cửa hàng mẫu và bảng điều khiển trực tiếp: Saga từng đơn và trace chạy theo thời gian thực.
+- Mở `http://localhost:8088/` (compose) hoặc `http://localhost:8090/` (k3d). Token demo lấy qua `POST /auth/demo-token`, không cần mint tay.
+- Cần `JWT_SECRET` (32+ ký tự) trong `.env`; `JAEGER_UI_URL` tùy chọn để có link sang Jaeger.
+
+```mermaid
+sequenceDiagram
+  participant B as Trình duyệt
+  participant K as Kong
+  participant W as web
+  participant O as order
+  participant MQ as RabbitMQ
+  B->>K: POST /auth/demo-token
+  K->>W: cấp JWT 1 giờ
+  W-->>B: token
+  B->>K: GET /events/stream (SSE)
+  K->>W: giữ kết nối mở
+  B->>K: POST /orders kèm token
+  K->>O: kiểm JWT rồi chuyển tiếp
+  O-->>B: 202 đơn chờ xử lý
+  O->>MQ: OrderCreated
+  MQ-->>W: mọi sự kiện Saga
+  W-->>B: đẩy sự kiện đã lọc, không có tên khách
+```
+
+Trang chỉ nhận mã đơn, loại sự kiện, giờ (có mili giây), traceId và lý do lỗi; tên khách, nội dung đơn và số tiền không bao giờ rời khỏi `web`.
+
 ## Phase 3: chịu lỗi và quan sát
 
 - Order gọi catalog qua retry (tối đa 3 lần, backoff) và circuit breaker (mở sau 5 lỗi liên tiếp, thử lại sau 10 giây). Idempotency key ở đơn hàng và inbox ở consumer chặn xử lý trùng.
@@ -139,7 +169,7 @@ flowchart LR
   R --> K3S
   subgraph K3S[k3s trên Mini PC]
     T[Traefik ingress] --> KG[Kong]
-    KG --> S[order, catalog, inventory, payment, notification, ai]
+    KG --> S[order, catalog, inventory, payment, notification, web, ai]
     S --- PG[(Postgres)]
     S --- MQ{{RabbitMQ}}
     S --- RD[(Redis)]

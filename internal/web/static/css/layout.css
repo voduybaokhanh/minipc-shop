@@ -1,0 +1,43 @@
+/* Header, footer, page scaffolding. */
+.site-header {
+  position: sticky; top: 0; z-index: 40;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(6px);
+}
+.site-header__inner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5);
+  max-width: var(--max); margin-inline: auto; padding: var(--space-3) var(--gutter);
+}
+.brand { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--ink); text-decoration: none; margin-right: auto; }
+.brand__mark { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 8px; background: var(--accent); color: var(--accent-ink); }
+.brand__name { font-family: var(--font-display); font-weight: 700; font-size: 1.3rem; letter-spacing: -0.01em; }
+.brand__tag { display: none; font-family: var(--font-mono); font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+@media (min-width: 52rem) { .brand__tag { display: block; } }
+
+.nav { display: flex; gap: var(--space-1); order: 3; width: 100%; }
+@media (min-width: 40rem) { .nav { order: 0; width: auto; } }
+.nav__link {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: 2.5rem; padding: 0 var(--space-3); border-radius: var(--radius);
+  color: var(--muted); font-weight: 600; font-size: 0.9rem; text-decoration: none;
+}
+.nav__link:hover { color: var(--ink); background: var(--surface-2); }
+.nav__link[aria-current="page"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); border-radius: 0; }
+
+.header-actions { display: flex; align-items: center; gap: var(--space-2); }
+.cart-btn { position: relative; }
+
+.conn-dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--warn); }
+.conn-dot--connected { background: var(--ok); }
+.conn-dot--reconnecting { background: var(--fail); animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.25; } }
+
+.page { padding-block: var(--space-6) var(--space-7); display: grid; gap: var(--space-6); }
+.page__head { display: grid; gap: var(--space-2); }
+.page__lede { color: var(--muted); max-width: 62ch; }
+.eyebrow { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+
+.site-footer { border-top: 1px solid var(--line); background: var(--surface); }
+.site-footer__inner { display: grid; gap: var(--space-3); padding-block: var(--space-5); color: var(--muted); font-size: 0.9rem; }
+.site-footer__arch { max-width: 80ch; }

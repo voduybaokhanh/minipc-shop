@@ -179,6 +179,26 @@ services:
       postgres: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
+  # Demo UI + live Saga/trace stream. Reads the event bus only, has no database.
+  web:
+    <<: *go-service
+    mem_limit: 64m
+    image: minipc-ms/web:dev
+    build:
+      context: ../..
+      dockerfile: deploy/microservices/Dockerfile.service
+      args: { SERVICE: web }
+    environment:
+      HTTP_ADDR: ":8080"
+      OTEL_SERVICE_NAME: web
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      AMQP_URL: *amqp
+      JWT_SECRET: ${JWT_SECRET:?set in .env}
+      JWT_ISS: demo
+      JAEGER_UI_URL: ${JAEGER_UI_URL:-}
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+
   ai:
     image: minipc-ms/ai:dev
     restart: unless-stopped
@@ -226,6 +246,7 @@ services:
       inventory: { condition: service_healthy }
       notification: { condition: service_healthy }
       ai: { condition: service_healthy }
+      web: { condition: service_healthy }
     healthcheck:
       <<: *hc
       test: ["CMD", "kong", "health"]
