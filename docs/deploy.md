@@ -94,3 +94,19 @@ Prometheus/Grafana/Jaeger (profile `obs` của compose) **không** nằm trong m
 - Probe `/healthz` của ai giả định theo comment trong compose.
 - Workflow GitHub Actions chưa chạy; cú pháp anchor của `dorny/paths-filter` và `exclude: service: go` chưa kiểm chứng. pytest không cài trên máy này nên test ai chưa chạy lại.
 - Traefik Ingress, Cloudflare Tunnel, ghcr pull chưa thử.
+
+
+## Đã kiểm chứng trên k3d (2026-12-01)
+
+Overlay `deploy/k8s/overlays/local` đã được áp lên một cluster k3s một node tạo bằng k3d (k3s trong Docker, không phải Mini PC thật): 10 pod Running, đơn hàng đi hết Saga tới `confirmed` qua ingress Traefik rồi Kong, k6 chịu tải không pod nào bị OOM. Số đo nằm ở `docs/benchmarks/README.md` mục Phase 4.
+
+```sh
+k3d cluster create minipc --servers 1 --agents 0 -p "8090:80@loadbalancer"
+for s in catalog inventory order payment notification ai; do docker tag "minipc-ms/$s:dev" "minipc-shop-$s:local"; done
+k3d image import minipc-shop-{catalog,inventory,order,payment,notification,ai}:local -c minipc
+# tạo secret minipc-secrets và kong-declarative như mục trên, rồi:
+kubectl kustomize --load-restrictor=LoadRestrictionsNone deploy/k8s/overlays/local | kubectl apply -f -
+k3d cluster delete minipc   # dọn khi xong demo
+```
+
+Vẫn chưa kiểm chứng: Mini PC thật, GitHub Actions (tài khoản đang bị khóa thanh toán), ghcr, Cloudflare Tunnel. Điểm yếu đã thấy: mỗi service Go restart 4 lần lúc khởi động vì chưa có bước chờ Postgres/RabbitMQ.

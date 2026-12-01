@@ -147,4 +147,4 @@ flowchart LR
   CF[Cloudflare Tunnel] --> T
 ```
 
-Manifest nằm ở `deploy/k8s/` (Kustomize), hướng dẫn ở `docs/deploy.md` và `docs/cloudflare-tunnel.md`. Các file này chưa được áp dụng lên cluster thật, xem mục "Chưa kiểm chứng" trong `docs/deploy.md`.
+Manifest nằm ở `deploy/k8s/` (Kustomize), hướng dẫn ở `docs/deploy.md` và `docs/cloudflare-tunnel.md`. Overlay `deploy/k8s/overlays/local` đã chạy thật trên cluster k3s (k3d, trong Docker) và có số đo; chưa thử trên Mini PC, GitHub Actions hay Cloudflare Tunnel, xem `docs/deploy.md`.

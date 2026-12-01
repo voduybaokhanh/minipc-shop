@@ -1,0 +1,17 @@
+# Demo overlay for a local k3d cluster: images are built on the machine and imported
+# (k3d image import), so no registry is needed. A tag other than :latest keeps the
+# default pull policy at IfNotPresent, otherwise kubelet would try to pull from the internet.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+  - ingress.yaml
+
+images:
+  - { name: minipc-shop-catalog,      newTag: local }
+  - { name: minipc-shop-inventory,    newTag: local }
+  - { name: minipc-shop-order,        newTag: local }
+  - { name: minipc-shop-payment,      newTag: local }
+  - { name: minipc-shop-notification, newTag: local }
+  - { name: minipc-shop-ai,           newTag: local }

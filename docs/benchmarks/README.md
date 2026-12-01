@@ -86,3 +86,22 @@ Same machine, same 30 VUs, same scenario as Phase 2. Differences: every Go servi
 Observability costs about 9% of throughput on this machine and about 45% on the accept latency, but the three runs spread widely (run 3 is noisy: 22,736 req/min, accept p95 132 ms), so treat the overhead as a rough range, not a precise figure. The confirm time did not change: it is dominated by CPU contention, not by the added instrumentation.
 
 Resilience results (not throughput) are in `docs/chaos/`: with inventory stopped for 30 s the API accepted 131 of 131 orders and all 131 reached `confirmed` 7 s after restart; with catalog stopped the circuit breaker turned 0.2 s failures into 2 ms fast failures.
+
+## Phase 4 (same services on a k3s cluster)
+
+Run on a single-node k3s cluster created with k3d (k3s v1.35.5 inside Docker) on the same i3 machine, through the k3s Traefik ingress then Kong. It is NOT the Mini PC and not bare-metal k3s: the cluster itself runs inside Docker on the same 4 threads, so the container and network layers stack on top of Phase 2. Tracing and the obs profile were off; metrics were on. Same scenario, 30 VUs.
+
+| Label | Date | VUs | req/min | p95 http (ms) | p95 order_accept_ms | p95 order_confirmed_ms | Error rate |
+| ----- | ---- | --- | ------- | ------------- | ------------------- | ---------------------- | ---------- |
+| phase4-k3s-r1 | 2026-12-01 | 30 | 17,622 | 90.3 | 147.9 | 6,377.2 | 0.02% |
+| phase4-k3s-r2 | 2026-12-01 | 30 | 19,713 | 72.4 | 123.8 | 5,581.1 | 0.00% |
+| phase4-k3s-r3 | 2026-12-01 | 30 | 17,688 | 89.0 | 175.2 | 5,118.9 | 0.00% |
+| **phase4 median** | 2026-12-01 | 30 | **17,688** | **89.0** | **147.9** | **5,581.1** | 0.00% |
+
+| Median | Phase 1 monolith | Phase 2 compose | Phase 4 k3s (k3d) |
+| --- | --- | --- | --- |
+| req/min | 86,850 | 28,272 | 17,688 |
+| p95 order accepted (ms) | 44.9 (full flow) | 52.4 | 147.9 |
+| p95 order confirmed (ms) | 44.9 (full flow) | 4,178 | 5,581 |
+
+Throughput fell again, about 37% below Phase 2, with no code change: the extra cost is the cluster layers (k3s control plane and containerd inside Docker, Traefik hop, overlay network, pod CPU scheduling) competing for the same 4 threads. No pod restarted during the load and none was OOM-killed under the 96 Mi limits. Each Go pod restarted 4 times at startup because the manifests have no wait-for-Postgres step; they settle on their own after about 2 minutes.
