@@ -9,6 +9,11 @@ _format_version: "3.0"
 services:
   - name: catalog
     url: http://catalog:8080
+    # Fail fast when catalog is down: Kong defaults (retries 5, connect 60 s) delay the 502 past client timeouts.
+    retries: 1
+    connect_timeout: 2000
+    read_timeout: 10000
+    write_timeout: 10000
     routes:
       - name: products-public
         paths: ["/products"]

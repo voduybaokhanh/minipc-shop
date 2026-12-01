@@ -19,8 +19,9 @@ i=0
 while [ $i -lt 15 ]; do
   set -- $(post_order "chaos-cat-$RUN_ID-$i"); echo "    #$((i+1)): $1 $2" | tee -a "$OUT"; i=$((i+1))
 done
-say "- cached ids (mp-001..003): $(for p in mp-001 mp-002 mp-003; do curl -s -o /dev/null -w '%{http_code} ' "$BASE_URL/products/$p"; done)"
-say "- uncached id (mp-019): $(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$BASE_URL/products/mp-019")"
+# "<http_code> <seconds>": 000 with a long time = client timeout, not a Kong answer.
+say "- cached ids (mp-001..003): $(for p in mp-001 mp-002 mp-003; do curl -s -o /dev/null -w '%{http_code} %{time_total}s; ' --max-time 30 "$BASE_URL/products/$p"; done)"
+say "- uncached id (mp-019): $(curl -s -o /dev/null -w '%{http_code} %{time_total}s' --max-time 30 "$BASE_URL/products/mp-019")"
 
 dc start catalog >/dev/null || { say "FAIL: cannot start catalog"; exit 1; }
 t0=$(date +%s); rc=1
