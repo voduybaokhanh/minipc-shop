@@ -138,6 +138,8 @@ services:
       DATABASE_URL: postgres://order:${PG_APP_PASSWORD}@postgres:5432/order?sslmode=disable
       AMQP_URL: *amqp
       CATALOG_URL: http://catalog:8080
+      ORDER_PENDING_TIMEOUT: ${ORDER_PENDING_TIMEOUT:-15m}
+      ORDER_EXPIRE_INTERVAL: ${ORDER_EXPIRE_INTERVAL:-30s}
     depends_on:
       postgres: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }

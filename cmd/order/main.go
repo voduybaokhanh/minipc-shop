@@ -106,7 +106,17 @@ func run() error {
 	}
 	go mq.RunRelay(ctx, pool, pub, 200*time.Millisecond)
 
+	expireInterval, err := ordersvc.DurationFromEnv("ORDER_EXPIRE_INTERVAL", 30*time.Second)
+	if err != nil {
+		return err
+	}
+	pendingTimeout, err := ordersvc.DurationFromEnv("ORDER_PENDING_TIMEOUT", 15*time.Minute)
+	if err != nil {
+		return err
+	}
+
 	svc := ordersvc.New(pool, catalogURL)
+	go svc.RunExpirer(ctx, expireInterval, pendingTimeout)
 	if err := mq.Consume(ctx, conn, pool, "order.q",
 		[]string{mq.TypePaymentSucceeded, mq.TypePaymentFailed, mq.TypeStockRejected}, svc.HandleEvent); err != nil {
 		return fmt.Errorf("consume: %w", err)
