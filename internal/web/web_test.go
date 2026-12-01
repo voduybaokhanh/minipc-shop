@@ -212,8 +212,12 @@ func TestStaticAndFallback(t *testing.T) {
 	if c, b, _ := get("/some/spa/route"); c != 200 || !strings.Contains(b, "idx") {
 		t.Fatalf("fallback %d %q", c, b)
 	}
-	if c, b, h := get("/js/app.js"); c != 200 || b != "x" || h.Get("Cache-Control") != "public, max-age=3600" {
+	if c, b, h := get("/js/app.js"); c != 200 || b != "x" || h.Get("Cache-Control") != "no-cache" || h.Get("ETag") == "" {
 		t.Fatalf("asset %d %q %v", c, b, h)
+	}
+	// A missing file with an extension must be a real 404, not index.html.
+	if c, b, _ := get("/js/missing.js"); c != 404 || strings.Contains(b, "idx") {
+		t.Fatalf("missing asset %d %q", c, b)
 	}
 	for _, p := range []string{"/products", "/orders/1", "/inventory", "/notifications", "/ai/x", "/auth/other", "/events/bogus", "/config/x"} {
 		if c, _, _ := get(p); c != 404 {

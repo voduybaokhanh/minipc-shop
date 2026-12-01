@@ -1,6 +1,8 @@
 package web
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -139,6 +141,12 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	if name == "" || name == "index.html" {
 		name = "index.html"
 	} else if st, err := fs.Stat(s.cfg.Static, name); err != nil || st.IsDir() {
+		// A missing file with an extension is a broken asset reference, not an SPA route:
+		// answering it with index.html would hide the error behind a 200 HTML page.
+		if path.Ext(name) != "" {
+			platform.WriteError(w, http.StatusNotFound, "not_found", "no such file")
+			return
+		}
 		name = "index.html" // SPA fallback
 	}
 	body, err := fs.ReadFile(s.cfg.Static, name)
@@ -147,10 +155,10 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, http.StatusInternalServerError, "internal", "UI asset unavailable")
 		return
 	}
-	if name == "index.html" {
-		h.Set("Cache-Control", "no-cache")
-	} else {
-		h.Set("Cache-Control", "public, max-age=3600")
-	}
+	// Always revalidate: the files are unversioned, so a time-based max-age would keep serving
+	// a stale UI after a redeploy. The content-hash ETag turns each revalidation into a 304.
+	sum := sha256.Sum256(body)
+	h.Set("ETag", `"`+hex.EncodeToString(sum[:8])+`"`)
+	h.Set("Cache-Control", "no-cache")
 	http.ServeContent(w, r, name, time.Time{}, strings.NewReader(string(body)))
 }
