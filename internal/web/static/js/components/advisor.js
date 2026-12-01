@@ -16,7 +16,7 @@ export function initAdvisor(root) {
   let lastUserText = null;
 
   const fab = h('button', { class: 'advisor-fab btn btn--primary', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'advisor-panel', on: { click: () => toggle() } },
-    icon('sparkle', 18), h('span', { text: 'Ask the AI advisor' }));
+    icon('sparkle', 18), h('span', { class: 'advisor-fab__label', text: 'Ask the AI advisor' }));
   const log = h('div', { class: 'advisor__log', role: 'log', 'aria-live': 'polite', tabindex: '0', 'aria-label': 'Conversation' });
   const typing = h('div', { class: 'advisor__typing', hidden: true, 'aria-label': 'Advisor is typing' }, h('span'), h('span'), h('span'));
   const input = h('textarea', { class: 'input', id: 'advisor-input', rows: 1, maxlength: 500, placeholder: 'What do you need it for?', on: { keydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } } } });

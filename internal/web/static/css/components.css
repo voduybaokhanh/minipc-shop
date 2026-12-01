@@ -103,6 +103,11 @@ textarea.input { padding-block: var(--space-2); min-height: 2.75rem; resize: non
   position: fixed; z-index: 90; left: 50%; bottom: 4.5rem; transform: translateX(-50%);
   display: grid; gap: var(--space-2); width: min(26rem, calc(100vw - 2rem)); pointer-events: none;
 }
+/* Narrow screens: the cart drawer and chat panel fill the bottom, so a bottom toast would cover
+   their inputs and buttons. Show it at the top instead. */
+@media (max-width: 30rem) {
+  .toasts { bottom: auto; top: 0.75rem; }
+}
 .toast {
   pointer-events: auto; display: flex; align-items: center; gap: var(--space-3);
   padding: var(--space-3) var(--space-4); border-radius: var(--radius);

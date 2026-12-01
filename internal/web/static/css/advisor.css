@@ -3,6 +3,12 @@
   min-height: 3rem; border-radius: 999px; box-shadow: var(--shadow);
 }
 body.has-dock .advisor-fab { bottom: 4rem; }
+/* Narrow screens: icon-only circle so the button stops covering the filters; the label stays
+   in the accessibility tree (visually hidden, not display:none). */
+@media (max-width: 30rem) {
+  .advisor-fab { width: 3rem; padding: 0; justify-content: center; }
+  .advisor-fab__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 
 .advisor {
   position: fixed; z-index: 55; right: var(--space-4); bottom: var(--space-4);
